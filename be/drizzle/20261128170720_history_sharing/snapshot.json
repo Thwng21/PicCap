@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b6ad9e8e-f81f-4dc8-bb14-58ad4ec279e2",
+  "prevIds": [
+    "2e205a8b-abf0-435f-a318-3d9be7b5e11c"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "friendships",
+        "requester_shares_from"
+      ],
+      "writes": [
+        "s|col|public.friendships.requester_shares_from",
+        "n|col|public.friendships.requester_shares_from",
+        "e|col|public.friendships.requester_shares_from"
+      ],
+      "reads": [
+        "n|tbl|public.friendships",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "friendships",
+        "addressee_shares_from"
+      ],
+      "writes": [
+        "s|col|public.friendships.addressee_shares_from",
+        "n|col|public.friendships.addressee_shares_from",
+        "e|col|public.friendships.addressee_shares_from"
+      ],
+      "reads": [
+        "n|tbl|public.friendships",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "friendships",
+        "accepted_at"
+      ],
+      "writes": [
+        "s|col|public.friendships.accepted_at",
+        "n|col|public.friendships.accepted_at",
+        "e|col|public.friendships.accepted_at"
+      ],
+      "reads": [
+        "n|tbl|public.friendships",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "moments",
+        "audience"
+      ],
+      "writes": [
+        "s|col|public.moments.audience",
+        "n|col|public.moments.audience",
+        "e|col|public.moments.audience"
+      ],
+      "reads": [
+        "n|tbl|public.moments",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "friendships",
+        "name": "requester_shares_from",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "friendships",
+        "name": "addressee_shares_from",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "friendships",
+        "name": "accepted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moments",
+        "name": "audience",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'all'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

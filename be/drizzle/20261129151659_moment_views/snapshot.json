@@ -1,0 +1,189 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "276a8d91-9ac7-4fcb-96a7-1a2f8b1f1249",
+  "prevIds": [
+    "897282ff-00b6-4a45-ae31-66d310cc0975"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "moment_views"
+      ],
+      "writes": [
+        "s|tbl|public.moment_views",
+        "n|tbl|public.moment_views",
+        "e|tbl|public.moment_views",
+        "n|rel|public.moment_views",
+        "n|type|public.moment_views",
+        "n|rel|public.moment_views_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "moment_views"
+      ],
+      "writes": [
+        "s|fk|public.moment_views.moment_views_moment_id_moments_id_fkey",
+        "n|fk|public.moment_views.moment_views_moment_id_moments_id_fkey",
+        "e|fk|public.moment_views.moment_views_moment_id_moments_id_fkey",
+        "n|con|public.moment_views.moment_views_moment_id_moments_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.moment_views",
+        "n|sch|public",
+        "n|tbl|public.moments",
+        "n|sch|public",
+        "n|col|public.moment_views.moment_id",
+        "n|col|public.moments.id",
+        "e|uniqueness|public.moments.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "moment_views"
+      ],
+      "writes": [
+        "s|fk|public.moment_views.moment_views_user_id_users_id_fkey",
+        "n|fk|public.moment_views.moment_views_user_id_users_id_fkey",
+        "e|fk|public.moment_views.moment_views_user_id_users_id_fkey",
+        "n|con|public.moment_views.moment_views_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.moment_views",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.moment_views.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "moment_views",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moment_views",
+        "name": "moment_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moment_views",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moment_views",
+        "name": "viewed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moment_views",
+        "name": "moment_views_moment_id_moments_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "moment_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "moments",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moment_views",
+        "name": "moment_views_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moment_views",
+        "name": "moment_views_pkey",
+        "columns": [
+          "moment_id",
+          "user_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

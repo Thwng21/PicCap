@@ -1,0 +1,41 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+web-build/
+.expo/
+*.tsbuildinfo
+coverage/
+
+# Environment variables & secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+credentials*.json
+
+# Local agent settings
+.claude/settings.local.json
+
+# User-uploaded media & downloaded models
+be/uploads/
+uploads/
+.models/
+
+# Native generated folders
+app/ios/
+app/android/
+
+# Logs & OS
+*.log
+logs/
+.DS_Store

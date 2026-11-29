@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "42197215-8c02-4a4a-bedc-bc53721bef69",
+  "prevIds": [
+    "94806ce4-9d6c-4dae-bba3-0c076feb25a5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "moments",
+        "lyrics"
+      ],
+      "writes": [
+        "s|col|public.moments.lyrics",
+        "n|col|public.moments.lyrics",
+        "e|col|public.moments.lyrics"
+      ],
+      "reads": [
+        "n|tbl|public.moments",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moments",
+        "name": "lyrics",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

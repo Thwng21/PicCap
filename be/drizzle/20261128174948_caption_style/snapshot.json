@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ca09ae8b-dcaa-49b2-bcfb-d5d8b89b545f",
+  "prevIds": [
+    "b6ad9e8e-f81f-4dc8-bb14-58ad4ec279e2"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "moments",
+        "caption_style"
+      ],
+      "writes": [
+        "s|col|public.moments.caption_style",
+        "n|col|public.moments.caption_style",
+        "e|col|public.moments.caption_style"
+      ],
+      "reads": [
+        "n|tbl|public.moments",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moments",
+        "name": "caption_style",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

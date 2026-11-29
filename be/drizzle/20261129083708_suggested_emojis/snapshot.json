@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "46166cde-e21d-4479-99e9-ea08b4313d79",
+  "prevIds": [
+    "1ac9db42-e2e2-472e-b9e9-aace16278b95"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "moments",
+        "suggested_emojis"
+      ],
+      "writes": [
+        "s|col|public.moments.suggested_emojis",
+        "n|col|public.moments.suggested_emojis",
+        "e|col|public.moments.suggested_emojis"
+      ],
+      "reads": [
+        "n|tbl|public.moments",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "moments",
+        "name": "suggested_emojis",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
