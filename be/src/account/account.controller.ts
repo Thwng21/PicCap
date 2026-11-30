@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Post } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
+import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { AccountService } from './account.service.js';
 import { FRAME_CHOICES } from './up-frames.js';
@@ -33,6 +34,8 @@ const deleteSchema = z.strictObject({
 });
 
 /** The signed-in user's account settings. */
+// Each of these checks the password or a 2-step code: slowed against guessing.
+@Throttle({ default: { limit: 20, ttl: 60_000 } })
 @Controller('me')
 export class AccountController {
   constructor(private readonly account: AccountService) {}

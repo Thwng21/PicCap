@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { GroupsService, MAX_GROUP_MEMBERS_UP } from './groups.service.js';
 
 const uuid = z.uuid();
-const name = z.string().trim().min(1).max(40);
+const name = z.string().trim().min(1).max(250);
 const emoji = z.string().trim().min(1).max(16);
 
 const createSchema = z.strictObject({
@@ -28,6 +28,9 @@ const updateSchema = z.strictObject({
 const addSchema = z.strictObject({
   userIds: z.array(z.uuid()).min(1).max(MAX_GROUP_MEMBERS_UP),
 });
+
+const roleSchema = z.strictObject({ role: z.enum(['deputy', 'member']) });
+const chatSchema = z.strictObject({ locked: z.boolean() });
 
 @Controller('groups')
 export class GroupsController {
@@ -83,7 +86,28 @@ export class GroupsController {
     return this.groups.deleteGroup(meId, id);
   }
 
-  /** Remove a member (admins), or yourself to leave. */
+  /** Remove a member (admins: anyone; deputies: ordinary members), or yourself to leave. */
+  /** The admin makes someone a deputy (phó nhóm) or a member again. */
+  @Patch(':id/members/:userId')
+  setRole(
+    @CurrentUser('id') meId: string,
+    @Param('id', { schema: uuid }) id: string,
+    @Param('userId', { schema: uuid }) userId: string,
+    @Body({ schema: roleSchema }) body: z.infer<typeof roleSchema>,
+  ) {
+    return this.groups.setRole(meId, id, userId, body.role);
+  }
+
+  /** Admins and deputies turn the group's chat off (read only) or on. */
+  @Patch(':id/chat')
+  setChat(
+    @CurrentUser('id') meId: string,
+    @Param('id', { schema: uuid }) id: string,
+    @Body({ schema: chatSchema }) body: z.infer<typeof chatSchema>,
+  ) {
+    return this.groups.setChatLocked(meId, id, body.locked);
+  }
+
   @Delete(':id/members/:userId')
   @HttpCode(204)
   remove(

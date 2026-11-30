@@ -148,10 +148,10 @@ export const api = {
   /** Where each social sign-in starts; null for one the server hasn't set up. */
   oauthProviders: () => request<Record<OAuthProvider, string | null>>('/auth/oauth/providers'),
   /** Trades the one-time code from the social sign-in redirect for a session. */
-  oauthExchange: (code: string) =>
+  oauthExchange: (code: string, verifier: string) =>
     request<(AuthResult & { isNew: boolean }) | SecondStep>('/auth/oauth/exchange', {
       method: 'POST',
-      body: json({ code }),
+      body: json({ code, verifier }),
     }),
 
   me: () => request<Me>('/me'),
@@ -201,6 +201,17 @@ export const api = {
     await appendImage(form, uri);
     return request<Me>('/me/avatar', { method: 'POST', body: form });
   },
+  /** Rings a friend or a group for a video call. */
+  startCall: (target: ChatTarget) =>
+    request<{ id: string; pageUrl: string }>('/calls', {
+      method: 'POST',
+      body: json({ kind: target.kind, id: target.id }),
+    }),
+  /** Where call pages open (for answering). */
+  callConfig: () => request<{ pageUrl: string }>('/calls/config'),
+  declineCall: (id: string) => request<void>(`/calls/${id}/decline`, { method: 'POST' }),
+  /** My friend-invite link (a web page that opens the app on "add me"). */
+  myInvite: () => request<{ url: string }>('/me/invite'),
   searchUsers: (q: string) => request<SearchResult[]>(`/users/search?q=${encodeURIComponent(q)}`),
 
   friends: () => request<Friend[]>('/friends'),
@@ -225,7 +236,7 @@ export const api = {
     request<void>(`/friends/requests/${id}`, { method: 'DELETE' }),
   unfriend: (userId: string) => request<void>(`/friends/${userId}`, { method: 'DELETE' }),
 
-  /** `recipientIds` empty = all friends. */
+  /** `recipientIds` and `groupIds` both empty = all friends. One moment for all of them. */
   createMoment: async (
     uri: string,
     caption: string,
@@ -233,13 +244,13 @@ export const api = {
     {
       video,
       captionStyle,
-      groupId,
+      groupIds = [],
       music,
     }: {
       video?: { durationMs: number; effects: MomentEffects; pieces?: string[] };
       captionStyle?: CaptionStyle;
-      /** Post into a group instead of to friends. */
-      groupId?: string;
+      /** Groups to post into, together with `recipientIds`. */
+      groupIds?: string[];
       /** A song that plays while friends look at it. */
       music?: Song | null;
     } = {},
@@ -251,11 +262,12 @@ export const api = {
         form.append('segments', await videoPart(piece), `part-${i}.mov`);
     } else await appendImage(form, uri);
     if (caption.trim()) form.append('caption', caption.trim());
-    if (groupId) form.append('groupId', groupId);
+    if (groupIds.length) form.append('groupIds', groupIds.join(','));
+    if (recipientIds.length) form.append('recipientIds', recipientIds.join(','));
     if (music) {
       const { id, title, artist, artworkUrl, previewUrl } = music;
       form.append('music', JSON.stringify({ id, title, artist, artworkUrl, previewUrl }));
-    } else if (recipientIds.length) form.append('recipientIds', recipientIds.join(','));
+    }
     if (caption.trim() && captionStyle) form.append('captionStyle', JSON.stringify(captionStyle));
     if (video) {
       form.append('durationMs', String(Math.round(video.durationMs)));
@@ -327,7 +339,7 @@ export const api = {
     lyricsId?: number;
     lyricsOffsetMs?: number;
     recipientIds: string[];
-    groupId?: string;
+    groupIds: string[];
   }) => {
     const { id, title, artist, artworkUrl, previewUrl } = input.music;
     return request<Moment>('/moments/lyrics', {
@@ -344,13 +356,13 @@ export const api = {
     voice: VoiceClip,
     caption: string,
     recipientIds: string[],
-    { captionStyle, groupId }: { captionStyle?: CaptionStyle; groupId?: string } = {},
+    { captionStyle, groupIds = [] }: { captionStyle?: CaptionStyle; groupIds?: string[] } = {},
   ) => {
     const form = await voiceForm(voice);
     if (caption.trim()) form.append('caption', caption.trim());
     if (caption.trim() && captionStyle) form.append('captionStyle', JSON.stringify(captionStyle));
-    if (groupId) form.append('groupId', groupId);
-    else if (recipientIds.length) form.append('recipientIds', recipientIds.join(','));
+    if (groupIds.length) form.append('groupIds', groupIds.join(','));
+    if (recipientIds.length) form.append('recipientIds', recipientIds.join(','));
     return request<Moment>('/moments/voice', { method: 'POST', body: form });
   },
   searchMusic: (q: string) => request<Song[]>(`/music/search?q=${encodeURIComponent(q)}`),
@@ -372,6 +384,33 @@ export const api = {
     if (replyToId) form.append('replyToId', replyToId);
     return request<Message>(
       target.kind === 'dm' ? `/conversations/${target.id}/voice` : `/groups/${target.id}/voice`,
+      { method: 'POST', body: form },
+    );
+  },
+  /** A photo or video in a chat, with an optional caption. */
+  sendMediaMessage: async (
+    target: ChatTarget,
+    media: {
+      uri: string;
+      kind: 'photo' | 'video';
+      aspect?: number | null;
+      durationMs?: number | null;
+      caption?: string;
+      replyToId?: string;
+    },
+  ) => {
+    const form = new FormData();
+    form.append(
+      'media',
+      await (media.kind === 'video' ? videoPart(media.uri) : imagePart(media.uri)),
+      media.kind === 'video' ? 'video.mp4' : 'photo.jpg',
+    );
+    if (media.caption?.trim()) form.append('caption', media.caption.trim());
+    if (media.replyToId) form.append('replyToId', media.replyToId);
+    if (media.aspect) form.append('aspect', String(media.aspect));
+    if (media.durationMs) form.append('durationMs', String(Math.round(media.durationMs)));
+    return request<Message>(
+      target.kind === 'dm' ? `/conversations/${target.id}/media` : `/groups/${target.id}/media`,
       { method: 'POST', body: form },
     );
   },
@@ -405,7 +444,13 @@ export const api = {
   deleteGroup: (id: string) => request<void>(`/groups/${id}`, { method: 'DELETE' }),
   /** Deletes every message of the group's chat (admins only). */
   clearGroupChat: (id: string) => request<void>(`/groups/${id}/messages`, { method: 'DELETE' }),
-  /** Removes someone (admins), or yourself to leave. */
+  /** The admin makes someone a deputy (phó nhóm), or a member again. */
+  setGroupRole: (id: string, userId: string, role: 'deputy' | 'member') =>
+    request<Group>(`/groups/${id}/members/${userId}`, { method: 'PATCH', body: json({ role }) }),
+  /** Admins and deputies turn the group's chat off (read only) or back on. */
+  setGroupChatLocked: (id: string, locked: boolean) =>
+    request<Group>(`/groups/${id}/chat`, { method: 'PATCH', body: json({ locked }) }),
+  /** Removes someone (admins: anyone; deputies: members), or yourself to leave. */
   removeGroupMember: (id: string, userId: string) =>
     request<void>(`/groups/${id}/members/${userId}`, { method: 'DELETE' }),
 };

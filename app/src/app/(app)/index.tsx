@@ -32,6 +32,7 @@ import {
   MomentPage,
   MomentPhoto,
   ReactionBar,
+  ShareMomentButton,
   useFloats,
 } from '@/components/moment-page';
 import { AppText, Avatar, EmptyState, IconButton } from '@/components/ui';
@@ -146,7 +147,7 @@ export default function HomeScreen() {
       case 'moment.created':
         // Only what the feed is showing: everyone, the person or the group picked.
         if (authorId && event.moment.author.id !== authorId) break;
-        if (groupId && event.moment.groupId !== groupId) break;
+        if (groupId && !(event.moment.groupIds ?? [event.moment.groupId]).includes(groupId)) break;
         setMoments((list) =>
           list.some((m) => m.id === event.moment.id) ? list : [event.moment, ...list],
         );
@@ -401,14 +402,9 @@ export default function HomeScreen() {
               ) : (
                 <>
                   <View style={[styles.metaRow, { height: META }]}>
-                    <MomentHeader
-                      moment={item.moment}
-                      meId={me.id}
-                      group={item.moment.groupId ? groupsById.get(item.moment.groupId) : undefined}
-                      onDelete={confirmDelete}
-                    />
+                    <MomentHeader moment={item.moment} meId={me.id} onDelete={confirmDelete} />
                   </View>
-                  <MomentPhoto moment={item.moment} size={size} active={page === index} />
+                  <MomentPhoto moment={item.moment} size={size} active={page === index} noShare />
                   <View style={{ height: GAP }} />
                   <MomentActions
                     moment={item.moment}
@@ -440,6 +436,12 @@ export default function HomeScreen() {
             <Avatar user={me} size={36} ring />
           </Pressable>
           {authorPill}
+          {/* Share the moment in view (out of the photo, beside the filter). */}
+          {page > 0 && current && (
+            <View style={styles.shareButton}>
+              <ShareMomentButton moment={current} />
+            </View>
+          )}
         </View>
       </Animated.View>
 
@@ -555,6 +557,7 @@ const styles = themedStyles(() => ({
     overflow: 'hidden',
   },
   meButton: { position: 'absolute', left: Spacing.three },
+  shareButton: { position: 'absolute', right: Spacing.three },
   floatLayer: { position: 'absolute', alignSelf: 'center', overflow: 'visible' },
   feedHeader: {
     height: FEED_HEADER,

@@ -1,7 +1,9 @@
 import {
   type AnyPgColumn,
+  boolean,
   index,
   integer,
+  real,
   jsonb,
   pgTable,
   primaryKey,
@@ -58,7 +60,15 @@ export interface LyricLine {
 
 /** How a caption is shown: what it is, its icon, and its animation. */
 export interface CaptionStyle {
-  kind: 'text' | 'date' | 'time' | 'location' | 'weather' | 'streak' | 'colors';
+  kind:
+    | 'text'
+    | 'date'
+    | 'time'
+    | 'location'
+    | 'weather'
+    | 'streak'
+    | 'colors'
+    | 'special';
   /** An emoji shown before the text. */
   icon?: string;
   effect?: 'none' | 'rainbow' | 'bounce' | 'glow' | 'wave' | 'typewriter';
@@ -111,6 +121,8 @@ export const groups = pgTable('groups', {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
   emoji: text().notNull().default('👥'),
+  /** Chat turned off by an admin or deputy: the messages stay, nobody can send. */
+  chatLocked: boolean('chat_locked').notNull().default(false),
   createdBy: uuid('created_by').references(() => users.id, {
     onDelete: 'set null',
   }),
@@ -126,7 +138,8 @@ export const groupMembers = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    role: text({ enum: ['admin', 'member'] })
+    /** admin: everything; deputy (phó nhóm): add and remove members, turn the chat off. */
+    role: text({ enum: ['admin', 'deputy', 'member'] })
       .notNull()
       .default('member'),
     /** Until when this member has read the group chat (for the unread count). */
@@ -218,7 +231,7 @@ export const moments = pgTable(
     music: jsonb().$type<MomentMusic>(),
     /** Lyrics moments: the song's synced lyrics. */
     lyrics: jsonb().$type<LyricLine[]>(),
-    /** Posted to a group: every member, including ones who join later, sees it. */
+    /** The first group it was posted to (all of them are in moment_groups). */
     groupId: uuid('group_id').references(() => groups.id, {
       onDelete: 'set null',
     }),
@@ -227,6 +240,27 @@ export const moments = pgTable(
   (t) => [
     index('moments_author_created_idx').on(t.authorId, t.createdAt),
     index('moments_group_created_idx').on(t.groupId, t.createdAt),
+  ],
+);
+
+/**
+ * The groups a moment was posted into (one moment can go to several groups and friends
+ * at once). Every member, including ones who join later, sees it. `moments.group_id`
+ * keeps the first of them.
+ */
+export const momentGroups = pgTable(
+  'moment_groups',
+  {
+    momentId: uuid('moment_id')
+      .notNull()
+      .references(() => moments.id, { onDelete: 'cascade' }),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.momentId, t.groupId] }),
+    index('moment_groups_group_idx').on(t.groupId),
   ],
 );
 
@@ -307,6 +341,11 @@ export const messages = pgTable(
     audioUrl: text('audio_url'),
     durationMs: integer('duration_ms'),
     waveform: jsonb().$type<number[]>(),
+    /** A photo or video sent in the chat (its caption, if any, is the body). */
+    mediaUrl: text('media_url'),
+    mediaType: text('media_type', { enum: ['photo', 'video'] }),
+    /** Height / width, so the chat can size it before it loads. */
+    mediaAspect: real('media_aspect'),
     /** When the sender last changed the text (null: never). */
     editedAt: timestamp('edited_at', { withTimezone: true }),
     readAt: timestamp('read_at', { withTimezone: true }),

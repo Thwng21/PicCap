@@ -11,6 +11,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
+import { Throttle } from '@nestjs/throttler';
 import { AuthTokens } from '../users/auth-tokens.js';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -28,6 +29,8 @@ const startQuery = z.object({
     .string()
     .max(500)
     .refine(OAuthService.isAppRedirect, 'redirect không hợp lệ'),
+  /** SHA-256 (base64url) of the app's own secret for this login: see OAuthService. */
+  challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'challenge không hợp lệ'),
 });
 const callbackQuery = z.object({
   code: z.string().max(2000).optional(),
@@ -35,7 +38,11 @@ const callbackQuery = z.object({
   error: z.string().max(200).optional(),
   error_description: z.string().max(500).optional(),
 });
-const exchangeSchema = z.strictObject({ code: z.string().min(10).max(200) });
+const exchangeSchema = z.strictObject({
+  code: z.string().min(10).max(200),
+  /** The secret whose hash the app sent when it started the login. */
+  verifier: z.string().min(43).max(128),
+});
 
 /** Sign in with Google / Facebook: see OAuthService for the whole round trip. */
 @Public()
@@ -61,7 +68,10 @@ export class OAuthController {
     @Res() res: Response,
   ) {
     try {
-      res.redirect(302, this.oauth.start(provider, query.redirect));
+      res.redirect(
+        302,
+        this.oauth.start(provider, query.redirect, query.challenge),
+      );
     } catch (error) {
       res.redirect(
         302,
@@ -117,12 +127,13 @@ export class OAuthController {
   }
 
   /** The app's one-time code → an access token, like /auth/login answers. */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('exchange')
   @HttpCode(200)
   async exchange(
     @Body({ schema: exchangeSchema }) body: z.infer<typeof exchangeSchema>,
   ) {
-    const found = await this.oauth.redeem(body.code);
+    const found = await this.oauth.redeem(body.code, body.verifier);
     if (!found)
       throw new UnauthorizedException('Mã đăng nhập đã hết hạn, hãy thử lại');
     // Two-step on: Google / Facebook counts as the password, the code is still needed.

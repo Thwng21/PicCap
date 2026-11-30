@@ -1,0 +1,29 @@
+# PicCap web: the landing page and the facts about PicCap may be read by search engines
+# and AI assistants; everything else is behind sign-in.
+User-agent: *
+Allow: /$
+Allow: /welcome
+Allow: /login
+Allow: /register
+Allow: /llms.txt
+Allow: /og-image.png
+Disallow: /
+
+# AI assistants and their search: same public pages, named so none is left out.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Bingbot
+Allow: /$
+Allow: /welcome
+Allow: /llms.txt
+Allow: /og-image.png
+Disallow: /

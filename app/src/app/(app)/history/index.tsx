@@ -24,6 +24,7 @@ import type { CalendarDay, User } from '@/lib/types';
 import { goBack } from '@/lib/navigation';
 import { themedStyles } from '@/lib/themed-styles';
 import { PicLoader } from '@/components/pic-loader';
+import { MONTH_CONNECTOR_HEIGHT, MonthConnector } from '@/components/month-connector';
 
 /** Months fetched per request. */
 const CHUNK = 6;
@@ -213,20 +214,24 @@ export default function CalendarScreen() {
               </AppText>
             ) : undefined
           }
-          renderItem={({ item }) => (
-            <MonthView
-              year={item.year}
-              month={item.month}
-              days={days}
-              cell={cell}
-              today={today}
-              onOpen={(date) =>
-                router.push({
-                  pathname: '/history/[day]',
-                  params: { day: date, ...filter },
-                })
-              }
-            />
+          renderItem={({ item, index }) => (
+            <>
+              <MonthView
+                above={index > 0 ? months[index - 1] : undefined}
+                width={contentWidth}
+                year={item.year}
+                month={item.month}
+                days={days}
+                cell={cell}
+                today={today}
+                onOpen={(date) =>
+                  router.push({
+                    pathname: '/history/[day]',
+                    params: { day: date, ...filter },
+                  })
+                }
+              />
+            </>
           )}
         />
       )}
@@ -235,6 +240,8 @@ export default function CalendarScreen() {
 }
 
 const MonthView = memo(function MonthView({
+  above,
+  width,
   year,
   month,
   days,
@@ -242,6 +249,9 @@ const MonthView = memo(function MonthView({
   today,
   onOpen,
 }: {
+  /** The newer month just above: a paper-plane trail flies from this title up to it. */
+  above?: Month;
+  width: number;
   year: number;
   month: number;
   days: Map<string, CalendarDay>;
@@ -252,11 +262,35 @@ const MonthView = memo(function MonthView({
   const weeks = monthGrid(year, month);
   let count = 0;
   for (const week of weeks) for (const d of week) if (d) count += days.get(dayKey(d))?.count ?? 0;
+  /** The title's size: the trail starts just after "…, 2026". */
+  const [title, setTitle] = useState<{ width: number; height: number } | null>(null);
 
   return (
-    <View style={styles.month}>
+    <View style={[styles.month, above && { marginTop: GAP }]}>
+      {above && (
+        <MonthConnector
+          above={above}
+          width={width}
+          cell={cell}
+          gap={GAP}
+          from={
+            title
+              ? { x: title.width + 6, y: MONTH_CONNECTOR_HEIGHT + GAP + title.height / 2 }
+              : null
+          }
+        />
+      )}
       <View style={styles.monthHeader}>
-        <AppText variant="heading">{monthTitle(year, month)}</AppText>
+        <AppText
+          variant="heading"
+          onLayout={(e) =>
+            setTitle({
+              width: e.nativeEvent.layout.width,
+              height: e.nativeEvent.layout.height,
+            })
+          }>
+          {monthTitle(year, month)}
+        </AppText>
         {count > 0 && <AppText variant="muted">{count} ảnh</AppText>}
       </View>
       <View style={styles.week}>

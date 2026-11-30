@@ -10,7 +10,16 @@ import type {
   MessageReaction,
   Moment,
   Reaction,
+  User,
 } from './types';
+
+export interface IncomingCall {
+  id: string;
+  target: ChatTarget;
+  caller: User;
+  /** For a group call. */
+  groupName: string | null;
+}
 
 export type RealtimeEvent =
   | { type: 'ready' }
@@ -34,11 +43,25 @@ export type RealtimeEvent =
   | { type: 'group.updated'; group: Group }
   | { type: 'group.left'; groupId: string }
   /** A group admin deleted every message of this chat. */
-  | { type: 'chat.cleared'; chat: ChatTarget };
+  | { type: 'chat.cleared'; chat: ChatTarget }
+  /** Someone is calling me (a friend, or a call in one of my groups). */
+  | { type: 'call.ringing'; call: IncomingCall }
+  /** It stopped: hung up, declined, or nobody picked up. */
+  | { type: 'call.ended'; callId: string }
+  /** I picked it up on another device. */
+  | { type: 'call.answered'; callId: string }
+  /** Someone started or stopped typing in a chat (a DM is named by the friend). */
+  | { type: 'typing'; chat: ChatTarget; userId: string; typing: boolean };
 
 type Listener = (event: RealtimeEvent) => void;
 
-const RealtimeContext = createContext<Set<Listener> | null>(null);
+type Realtime = {
+  listeners: Set<Listener>;
+  /** Sends a small message up the socket (dropped while it's not connected). */
+  send: (message: Record<string, unknown>) => void;
+};
+
+const RealtimeContext = createContext<Realtime | null>(null);
 
 /**
  * One socket per signed-in session. It reconnects with backoff when the network drops
@@ -46,6 +69,12 @@ const RealtimeContext = createContext<Set<Listener> | null>(null);
  */
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [listeners] = useState(() => new Set<Listener>());
+  const socketRef = useRef<WebSocket | null>(null);
+  const [send] = useState(() => (message: Record<string, unknown>) => {
+    const ws = socketRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+  });
+  const [value] = useState<Realtime>(() => ({ listeners, send }));
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -58,6 +87,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       if (stopped || !token || socket) return;
       const ws = new WebSocket(`${SOCKET_URL}?token=${encodeURIComponent(token)}`);
       socket = ws;
+      socketRef.current = ws;
       ws.onopen = () => {
         attempts = 0;
       };
@@ -69,6 +99,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       };
       ws.onclose = (e) => {
         socket = null;
+        if (socketRef.current === ws) socketRef.current = null;
         // 4401: the token was refused; signing in again opens a new provider.
         if (stopped || e.code === 4401) return;
         const delay = Math.min(30_000, 1000 * 2 ** attempts++);
@@ -93,12 +124,18 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     };
   }, [listeners]);
 
-  return <RealtimeContext value={listeners}>{children}</RealtimeContext>;
+  return <RealtimeContext value={value}>{children}</RealtimeContext>;
 }
+
+/** Sends a small message up the realtime socket (typing, call signalling). */
+export function useRealtimeSend() {
+  return use(RealtimeContext)?.send ?? noop;
+}
+const noop = () => {};
 
 /** Calls `handler` for every realtime event while the component is mounted. */
 export function useRealtime(handler: Listener) {
-  const listeners = use(RealtimeContext);
+  const listeners = use(RealtimeContext)?.listeners;
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;

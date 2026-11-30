@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import {
   createContext,
   use,
@@ -178,8 +179,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           );
         // Where the server sends the browser back: exp://<this computer>/--/oauth in Expo Go.
         const back = Linking.createURL('oauth');
+        // A secret only this app holds: the server gets its hash now and the secret
+        // itself with the code, so a code that ends up anywhere else can't be used.
+        const verifier = base64url(Crypto.getRandomBytes(32));
+        const challenge = base64url(
+          new Uint8Array(
+            await Crypto.digest(
+              Crypto.CryptoDigestAlgorithm.SHA256,
+              new TextEncoder().encode(verifier),
+            ),
+          ),
+        );
         const result = await WebBrowser.openAuthSessionAsync(
-          `${start}?redirect=${encodeURIComponent(back)}`,
+          `${start}?redirect=${encodeURIComponent(back)}&challenge=${challenge}`,
           back,
         );
         if (result.type !== 'success') return false;
@@ -189,7 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw new Error(error);
         const code = params.get('code');
         if (!code) throw new Error('Đăng nhập không thành công, hãy thử lại');
-        const r = await api.oauthExchange(code);
+        const r = await api.oauthExchange(code, verifier);
         if (needsCode(r)) return r.mfaToken;
         await accept(r);
         return true;
@@ -201,6 +213,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
+}
+
+/** Bytes as base64url (no padding), as OAuth's PKCE uses. */
+function base64url(bytes: Uint8Array) {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function useAuth() {

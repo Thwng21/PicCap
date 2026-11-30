@@ -21,6 +21,7 @@ import type { Database } from '../db/database.js';
 import {
   friendships,
   groupMembers,
+  momentGroups,
   momentRecipients,
   momentViews,
   moments,
@@ -84,8 +85,9 @@ export class MomentsService {
       isNotNull(momentRecipients.userId),
       // Posted to one of my groups (also from before I joined it).
       sql`exists (
-        select 1 from ${groupMembers} gm
-        where gm.group_id = ${moments.groupId} and gm.user_id = ${meId}
+        select 1 from ${momentGroups} mg
+        join ${groupMembers} gm on gm.group_id = mg.group_id
+        where mg.moment_id = ${moments.id} and gm.user_id = ${meId}
       )`,
       and(
         eq(moments.audience, 'all'),
@@ -102,6 +104,14 @@ export class MomentsService {
     );
   }
 
+  /** Posted into this group (among others, maybe). */
+  private inGroup(groupId: string) {
+    return sql`exists (
+      select 1 from ${momentGroups} mg
+      where mg.moment_id = ${moments.id} and mg.group_id = ${groupId}
+    )`;
+  }
+
   private readonly momentColumns = {
     id: moments.id,
     imageUrl: moments.imageUrl,
@@ -115,13 +125,18 @@ export class MomentsService {
     music: moments.music,
     lyrics: moments.lyrics,
     groupId: moments.groupId,
+    /** Every group it was posted to. */
+    groupIds: sql<string[]>`coalesce((
+      select array_agg(mg.group_id) from ${momentGroups} mg
+      where mg.moment_id = ${moments.id}
+    ), '{}')`,
     createdAt: moments.createdAt,
     author: authorColumns,
   };
 
   /**
-   * Creates a moment for the given friends, or for all of them when
-   * `recipientIds` is empty (Locket's "Everyone").
+   * Creates one moment for the given groups and friends together, or for every friend
+   * when both are empty (Locket's "Everyone"). Someone in several of them gets it once.
    */
   async create(
     meId: string,
@@ -136,24 +151,27 @@ export class MomentsService {
     caption: string | undefined,
     recipientIds: string[],
     captionStyle?: CaptionStyle,
-    groupId?: string,
+    groupIds: string[] = [],
     music?: MomentMusic,
     lyrics?: LyricLine[] | null,
   ) {
     const friendIds = await this.friends.friendIds(meId);
+    groupIds = [...new Set(groupIds)];
+    const picked = groupIds.length > 0 || recipientIds.length > 0;
     let audience = friendIds;
-    if (groupId) {
-      // Into a group: its members now, and through the group anyone who joins later.
-      await this.groups.requireMember(meId, groupId);
-      audience = (await this.groups.memberIds(groupId)).filter(
+    if (picked) {
+      const allowed = new Set(friendIds);
+      if (recipientIds.some((id) => !allowed.has(id)))
+        throw new BadRequestException('Chỉ gửi được cho bạn bè');
+      // Into groups: their members now, and through the group anyone who joins later.
+      const members: string[] = [];
+      for (const groupId of groupIds) {
+        await this.groups.requireMember(meId, groupId);
+        members.push(...(await this.groups.memberIds(groupId)));
+      }
+      audience = [...new Set([...members, ...recipientIds])].filter(
         (id) => id !== meId,
       );
-    } else if (recipientIds.length > 0) {
-      const allowed = new Set(friendIds);
-      const notFriends = recipientIds.filter((id) => !allowed.has(id));
-      if (notFriends.length)
-        throw new BadRequestException('Chỉ gửi được cho bạn bè');
-      audience = [...new Set(recipientIds)];
     }
 
     const created = await this.db.transaction(async (tx) => {
@@ -170,14 +188,21 @@ export class MomentsService {
           waveform: media.kind === 'voice' ? (media.waveform ?? null) : null,
           effects: media.kind === 'video' ? (media.effects ?? null) : null,
           // Group and hand-picked moments stay out of history sharing.
-          audience: groupId || recipientIds.length > 0 ? 'selected' : 'all',
-          groupId: groupId ?? null,
+          audience: picked ? 'selected' : 'all',
+          groupId: groupIds[0] ?? null,
           music: music ?? null,
           lyrics: lyrics ?? null,
           caption: caption || null,
           captionStyle: caption ? (captionStyle ?? null) : null,
         })
         .returning({ id: moments.id });
+      if (groupIds.length) {
+        await tx
+          .insert(momentGroups)
+          .values(
+            groupIds.map((groupId) => ({ momentId: moment.id, groupId })),
+          );
+      }
       if (audience.length) {
         await tx
           .insert(momentRecipients)
@@ -255,7 +280,7 @@ export class MomentsService {
         and(
           this.visibleTo(meId),
           opts.authorId ? eq(moments.authorId, opts.authorId) : undefined,
-          opts.groupId ? eq(moments.groupId, opts.groupId) : undefined,
+          opts.groupId ? this.inGroup(opts.groupId) : undefined,
           opts.before ? lt(moments.createdAt, opts.before) : undefined,
           opts.since ? gte(moments.createdAt, opts.since) : undefined,
         ),
@@ -316,7 +341,7 @@ export class MomentsService {
         and(
           this.visibleTo(meId),
           opts.authorId ? eq(moments.authorId, opts.authorId) : undefined,
-          opts.groupId ? eq(moments.groupId, opts.groupId) : undefined,
+          opts.groupId ? this.inGroup(opts.groupId) : undefined,
           gte(moments.createdAt, opts.since),
           lt(moments.createdAt, opts.before),
         ),

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthenticationModule } from '@nestjs/authentication';
@@ -17,6 +18,8 @@ import { RealtimeModule } from './realtime/realtime.module.js';
 import { GroupsModule } from './groups/groups.module.js';
 import { MusicModule } from './music/music.module.js';
 import { AccountModule } from './account/account.module.js';
+import { CallsModule } from './calls/calls.module.js';
+import { RateLimitModule } from './common/rate-limit.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -27,8 +30,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
     // then run `npx @nestjs/observe link` to write your key pair into .env.
     ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
+      // Off until the project is linked (no placeholder keys sent anywhere).
+      enabled: !!process.env.OBSERVE_APP_KEY,
+      appKey: process.env.OBSERVE_APP_KEY ?? '',
+      appSecret: process.env.OBSERVE_APP_SECRET ?? '',
       serviceId: 'be',
     }),
     DrizzleModule.forRootAsync({
@@ -37,7 +42,17 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         const db = drizzle({
           connection: {
             connectionString: config.getOrThrow<string>('DATA_POSTGRESQL'),
-            ssl: { rejectUnauthorized: false },
+            // With the database's CA certificate (Supabase: Project Settings → Database →
+            // SSL), the server's identity is checked too; without it, encrypted only.
+            ssl: config.get<string>('DATA_POSTGRESQL_CA')
+              ? {
+                  ca: readFileSync(
+                    config.get<string>('DATA_POSTGRESQL_CA')!,
+                    'utf8',
+                  ),
+                  rejectUnauthorized: true,
+                }
+              : { rejectUnauthorized: false },
             max: 10,
           },
         });
@@ -57,6 +72,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         refreshToken: false,
       }),
     }),
+    // After authentication, so limits are per user (see RateLimitModule).
+    RateLimitModule,
     AuthModule,
     UsersModule,
     FriendsModule,
@@ -66,6 +83,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     GroupsModule,
     MusicModule,
     AccountModule,
+    CallsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthField } from '@/components/auth/auth-field';
 import { Icon } from '@/components/icon';
+import { InviteSection } from '@/components/invite';
 import { SettingsHeader, SettingsRow, SettingsSection } from '@/components/settings';
 import { AppText, Avatar, Button, IconButton } from '@/components/ui';
 import { UP_GOLD, UpBadge } from '@/components/up-badge';
@@ -231,6 +232,11 @@ export default function ProfileScreen() {
             </View>
             <Icon name="chevronRight" size={16} color={me.up ? '#3B2600' : '#fff'} />
           </Pressable>
+        </Animated.View>
+
+        {/* Invite friends: link, QR code, and sharing to other apps. */}
+        <Animated.View entering={enter(2)}>
+          <InviteSection />
         </Animated.View>
 
         <Animated.View entering={enter(2)}>

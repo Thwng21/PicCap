@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  type OnModuleInit,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { alias } from 'drizzle-orm/pg-core';
@@ -47,6 +48,8 @@ export const stillEditable = (sentAt: Date, now = new Date()) =>
 
 /** What a voice message says in the chat list and when quoted. */
 export const VOICE_BODY = '🎤 Tin nhắn thoại';
+/** What a photo or video without a caption says in the chat list and when quoted. */
+export const MEDIA_BODY = { photo: '📷 Ảnh', video: '🎬 Video' } as const;
 
 const messageColumns = {
   id: messages.id,
@@ -57,6 +60,9 @@ const messageColumns = {
   audioUrl: messages.audioUrl,
   durationMs: messages.durationMs,
   waveform: messages.waveform,
+  mediaUrl: messages.mediaUrl,
+  mediaType: messages.mediaType,
+  mediaAspect: messages.mediaAspect,
   editedAt: messages.editedAt,
   readAt: messages.readAt,
   createdAt: messages.createdAt,
@@ -102,7 +108,10 @@ export interface MessageReactionView {
  * and carry one emoji reaction per person.
  */
 @Injectable()
-export class MessagesService {
+export class MessagesService implements OnModuleInit {
+  /** "<me>:<chat>" → until when typing there is allowed without asking the database again. */
+  private readonly typingAccess = new Map<string, number>();
+
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly friends: FriendsService,
@@ -111,6 +120,49 @@ export class MessagesService {
     private readonly realtime: RealtimeService,
     private readonly storage: ImageStorage,
   ) {}
+
+  /** "Đang nhập…": the app sends `{ type: 'typing', chat, typing }` up its socket. */
+  onModuleInit() {
+    this.realtime.onClientMessage((userId, _socket, m) => {
+      if (m.type !== 'typing') return;
+      const chat = m.chat as { kind?: unknown; id?: unknown } | undefined;
+      if (
+        !chat ||
+        typeof chat.id !== 'string' ||
+        !/^[0-9a-f-]{36}$/i.test(chat.id)
+      )
+        return;
+      const t: Target | null =
+        chat.kind === 'dm'
+          ? { kind: 'dm', friendId: chat.id }
+          : chat.kind === 'group'
+            ? { kind: 'group', groupId: chat.id }
+            : null;
+      if (t) void this.typing(userId, t, m.typing !== false).catch(() => {});
+    });
+  }
+
+  /** Tells the others in the chat that I'm typing (or stopped). */
+  private async typing(meId: string, t: Target, typing: boolean) {
+    const key = `${meId}:${t.kind}:${t.kind === 'dm' ? t.friendId : t.groupId}`;
+    // The access check is cached for a minute: typing sends one of these every few seconds.
+    if ((this.typingAccess.get(key) ?? 0) < Date.now()) {
+      await this.requireAccess(meId, t);
+      this.typingAccess.set(key, Date.now() + 60_000);
+      if (this.typingAccess.size > 10_000) this.typingAccess.clear();
+    }
+    const others = (await this.audience(meId, t)).filter((id) => id !== meId);
+    this.realtime.emit(others, {
+      type: 'typing',
+      // A direct chat is named by the other person: for my friend, that's me.
+      chat:
+        t.kind === 'dm'
+          ? { kind: 'dm', id: meId }
+          : { kind: 'group', id: t.groupId },
+      userId: meId,
+      typing,
+    });
+  }
 
   /** Selects messages with their sender, moment, quoted message, and (after) reactions. */
   private async load(where: ReturnType<typeof and>, limit: number) {
@@ -348,9 +400,14 @@ export class MessagesService {
     const removed = await this.db
       .delete(messages)
       .where(eq(messages.groupId, groupId))
-      .returning({ audioUrl: messages.audioUrl });
-    // Voice messages' recordings go too.
-    void Promise.all(removed.map((m) => this.storage.remove(m.audioUrl)));
+      .returning({ audioUrl: messages.audioUrl, mediaUrl: messages.mediaUrl });
+    // Voice recordings, photos and videos go too.
+    void Promise.all(
+      removed.flatMap((m) => [
+        this.storage.remove(m.audioUrl),
+        this.storage.remove(m.mediaUrl),
+      ]),
+    );
     this.realtime.emit(await this.groups.memberIds(groupId), {
       type: 'chat.cleared',
       chat: { kind: 'group', id: groupId },
@@ -371,7 +428,8 @@ export class MessagesService {
     const at = new Date();
     if (t.kind === 'group') {
       await this.groups.markRead(meId, t.groupId);
-      this.realtime.emit([meId], {
+      // Every member: my other screens clear the badge, the others move my "seen" avatar.
+      this.realtime.emit(await this.groups.memberIds(t.groupId), {
         type: 'chat.read',
         chat: { kind: 'group', id: t.groupId },
         by: meId,
@@ -415,11 +473,22 @@ export class MessagesService {
       replyToId?: string;
       /** A voice message, already stored. */
       voice?: { audioUrl: string; durationMs: number; waveform?: number[] };
+      /** A photo or video, already stored. */
+      media?: {
+        url: string;
+        kind: 'photo' | 'video';
+        aspect?: number;
+        durationMs?: number;
+      };
     },
   ) {
     // The checks don't depend on each other: run them together.
     await Promise.all([
       this.requireAccess(meId, t),
+      // A group whose chat an admin or deputy turned off takes no new messages.
+      t.kind === 'group'
+        ? this.groups.requireChatOpen(meId, t.groupId)
+        : undefined,
       input.momentId
         ? this.requireReplyableMoment(meId, t, input.momentId)
         : undefined,
@@ -439,6 +508,12 @@ export class MessagesService {
         audioUrl: input.voice?.audioUrl ?? null,
         durationMs: input.voice?.durationMs ?? null,
         waveform: input.voice?.waveform ?? null,
+        mediaUrl: input.media?.url ?? null,
+        mediaType: input.media?.kind ?? null,
+        mediaAspect: input.media?.aspect ?? null,
+        ...(input.media?.durationMs !== undefined && {
+          durationMs: input.media.durationMs,
+        }),
       })
       .returning({ id: messages.id });
     // After the insert, the rest runs side by side.
@@ -480,6 +555,43 @@ export class MessagesService {
   }
 
   /**
+   * A photo or video, with an optional caption: checked first, then stored, then sent
+   * like any message.
+   */
+  async sendMedia(
+    meId: string,
+    t: Target,
+    file: Express.Multer.File | undefined,
+    input: {
+      caption?: string;
+      replyToId?: string;
+      aspect?: number;
+      durationMs?: number;
+    },
+  ) {
+    await this.requireAccess(meId, t);
+    const media = await this.storage.saveMedia(file, 'messages', [
+      'photo',
+      'video',
+    ]);
+    try {
+      return await this.send(meId, t, {
+        body: input.caption?.trim() || MEDIA_BODY[media.kind],
+        replyToId: input.replyToId,
+        media: {
+          url: media.url,
+          kind: media.kind,
+          aspect: input.aspect,
+          durationMs: media.kind === 'video' ? input.durationMs : undefined,
+        },
+      });
+    } catch (error) {
+      void this.storage.remove(media.url);
+      throw error;
+    }
+  }
+
+  /**
    * One emoji per person per message: a new one replaces mine, the same one again
    * takes it back. Everyone in the chat sees the change live.
    */
@@ -491,6 +603,7 @@ export class MessagesService {
         receiverId: messages.receiverId,
         groupId: messages.groupId,
         audioUrl: messages.audioUrl,
+        mediaUrl: messages.mediaUrl,
         createdAt: messages.createdAt,
       })
       .from(messages)
@@ -529,6 +642,10 @@ export class MessagesService {
       throw new BadRequestException(
         'Tin nhắn thoại không sửa được, chỉ xoá được',
       );
+    if (m.mediaUrl)
+      throw new BadRequestException(
+        'Ảnh và video không sửa được, chỉ xoá được',
+      );
     if (!stillEditable(m.createdAt))
       throw new ForbiddenException(
         'Chỉ sửa được tin nhắn trong 1 phút sau khi gửi',
@@ -553,6 +670,7 @@ export class MessagesService {
     const m = await this.findMine(meId, messageId);
     await this.db.delete(messages).where(eq(messages.id, messageId));
     void this.storage.remove(m.audioUrl);
+    void this.storage.remove(m.mediaUrl);
     this.realtime.emit(await this.audience(meId, m.target), {
       type: 'message.deleted',
       messageId,

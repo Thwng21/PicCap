@@ -32,6 +32,21 @@ export async function toSquareJpeg(
   return saved.uri;
 }
 
+/** A photo for the chat: at most 1600px on its long side, as JPEG. */
+export async function toChatJpeg(uri: string, width: number, height: number): Promise<string> {
+  const ctx = ImageManipulator.manipulate(uri);
+  const long = Math.max(width, height);
+  if (long > 1600)
+    ctx.resize(
+      width >= height
+        ? { width: 1600, height: Math.round((height / width) * 1600) }
+        : { width: Math.round((width / height) * 1600), height: 1600 },
+    );
+  const rendered = await ctx.renderAsync();
+  const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
+  return saved.uri;
+}
+
 /** A small copy for filter thumbnails, so each preview decodes a tiny image. */
 export async function makeThumb(uri: string, size = 160): Promise<string> {
   const rendered = await ImageManipulator.manipulate(uri)

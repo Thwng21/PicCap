@@ -1,3 +1,4 @@
+import Head from 'expo-router/head';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
@@ -49,6 +50,14 @@ export default function LoginScreen() {
           onPress={() => router.replace('/register')}
         />
       }>
+      {/* Web: the tab's title and the description search engines show. */}
+      <Head>
+        <title>Đăng nhập · PicCap</title>
+        <meta
+          name="description"
+          content="Đăng nhập PicCap để xem khoảnh khắc mới nhất từ bạn bè, nhắn tin và gọi video."
+        />
+      </Head>
       <SocialButtons onError={setError} disabled={loading} />
       <OrDivider label="hoặc đăng nhập bằng email" />
       <AuthField

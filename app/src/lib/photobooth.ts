@@ -137,6 +137,128 @@ export const BOOTH_LAYOUTS: BoothLayout[] = [
   },
 ];
 
+/** Rows of equal photos on a full card, from `top` down to `bottom`. */
+function rows(counts: number[], top = 0.04, bottom = 0.875, gap = 0.015, r = 0.015): BoothSlot[] {
+  const h = (bottom - top - gap * (counts.length - 1)) / counts.length;
+  return counts.flatMap((n, row) => {
+    const w = (0.92 - gap * (n - 1)) / n;
+    return Array.from({ length: n }, (_, i) => ({
+      x: 0.04 + i * (w + gap),
+      y: top + row * (h + gap),
+      w,
+      h,
+      r,
+    }));
+  });
+}
+const FULL_CARD = { x: 0.02, y: 0.02, w: 0.96, h: 0.96, r: 0.035 };
+const FULL_LABEL = { x: 0.02, y: 0.885, w: 0.96, h: 0.08 };
+
+/** Ten more layouts: 2 to 9 photos, grids, strips and scattered polaroids. */
+const MORE_LAYOUTS: BoothLayout[] = [
+  {
+    id: 'stack2',
+    name: 'Chồng 2',
+    card: { x: 0.12, y: 0.02, w: 0.76, h: 0.96, r: 0.03 },
+    slots: [
+      { x: 0.15, y: 0.045, w: 0.7, h: 0.4, r: 0.015 },
+      { x: 0.15, y: 0.46, w: 0.7, h: 0.4, r: 0.015 },
+    ],
+    label: { x: 0.12, y: 0.88, w: 0.76, h: 0.08 },
+  },
+  {
+    id: 'polaroid2',
+    name: 'Polaroid đôi',
+    slots: [
+      { x: 0.05, y: 0.1, w: 0.44, h: 0.44, r: 0, polaroid: { rotate: -7 } },
+      { x: 0.5, y: 0.34, w: 0.44, h: 0.44, r: 0, polaroid: { rotate: 6 } },
+    ],
+    label: { x: 0, y: 0.93, w: 1, h: 0.06 },
+  },
+  {
+    id: 'top1',
+    name: '1 lớn 2 dưới',
+    card: FULL_CARD,
+    slots: [
+      { x: 0.04, y: 0.04, w: 0.92, h: 0.5, r: 0.02 },
+      { x: 0.04, y: 0.555, w: 0.4525, h: 0.32, r: 0.015 },
+      { x: 0.5075, y: 0.555, w: 0.4525, h: 0.32, r: 0.015 },
+    ],
+    label: FULL_LABEL,
+  },
+  {
+    id: 'wide3',
+    name: 'Dọc 3',
+    card: { x: 0.14, y: 0.02, w: 0.72, h: 0.96, r: 0.03 },
+    slots: [
+      { x: 0.17, y: 0.04, w: 0.66, h: 0.265, r: 0.012 },
+      { x: 0.17, y: 0.315, w: 0.66, h: 0.265, r: 0.012 },
+      { x: 0.17, y: 0.59, w: 0.66, h: 0.265, r: 0.012 },
+    ],
+    label: { x: 0.14, y: 0.875, w: 0.72, h: 0.08 },
+  },
+  {
+    id: 'polaroid4',
+    name: 'Polaroid 4',
+    slots: [
+      { x: 0.07, y: 0.05, w: 0.36, h: 0.36, r: 0, polaroid: { rotate: -6 } },
+      { x: 0.55, y: 0.04, w: 0.36, h: 0.36, r: 0, polaroid: { rotate: 5 } },
+      { x: 0.06, y: 0.48, w: 0.36, h: 0.36, r: 0, polaroid: { rotate: 4 } },
+      { x: 0.56, y: 0.48, w: 0.36, h: 0.36, r: 0, polaroid: { rotate: -5 } },
+    ],
+    label: { x: 0, y: 0.93, w: 1, h: 0.06 },
+  },
+  {
+    id: 'grid5',
+    name: 'Ghép 5',
+    card: FULL_CARD,
+    slots: [
+      { x: 0.04, y: 0.04, w: 0.4525, h: 0.44, r: 0.015 },
+      { x: 0.5075, y: 0.04, w: 0.4525, h: 0.44, r: 0.015 },
+      ...rows([3], 0.495, 0.875),
+    ],
+    label: FULL_LABEL,
+  },
+  {
+    id: 'center5',
+    name: 'Giữa 5',
+    card: FULL_CARD,
+    slots: [
+      { x: 0.04, y: 0.04, w: 0.27, h: 0.41, r: 0.015 },
+      { x: 0.04, y: 0.465, w: 0.27, h: 0.41, r: 0.015 },
+      { x: 0.325, y: 0.04, w: 0.35, h: 0.835, r: 0.02 },
+      { x: 0.69, y: 0.04, w: 0.27, h: 0.41, r: 0.015 },
+      { x: 0.69, y: 0.465, w: 0.27, h: 0.41, r: 0.015 },
+    ],
+    label: FULL_LABEL,
+  },
+  {
+    id: 'twin-strip6',
+    name: 'Hai dải',
+    card: { x: 0.06, y: 0.02, w: 0.88, h: 0.96, r: 0.03 },
+    slots: [0.1, 0.525].flatMap((x) =>
+      [0.04, 0.315, 0.59].map((y) => ({ x, y, w: 0.375, h: 0.26, r: 0.01 })),
+    ),
+    label: { x: 0.06, y: 0.875, w: 0.88, h: 0.08 },
+  },
+  {
+    id: 'grid8',
+    name: 'Lưới 8',
+    card: FULL_CARD,
+    slots: rows([4, 4]),
+    label: FULL_LABEL,
+  },
+  {
+    id: 'grid9',
+    name: 'Lưới 9',
+    card: FULL_CARD,
+    slots: rows([3, 3, 3], 0.04, 0.875, 0.012, 0.012),
+    label: FULL_LABEL,
+  },
+];
+
+BOOTH_LAYOUTS.push(...MORE_LAYOUTS);
+
 /** A layout with room for exactly `count` photos if there is one, else the closest bigger. */
 export function layoutForCount(count: number): BoothLayout {
   const exact = BOOTH_LAYOUTS.find((l) => l.slots.length === count);
@@ -443,6 +565,256 @@ const SEASONAL_THEMES: BoothTheme[] = [
   },
 ];
 
+/** Twenty more borders, decorated with the everyday stickers. */
+const MORE_THEMES: BoothTheme[] = [
+  {
+    id: 'boba-time',
+    name: 'Trà sữa',
+    background: { kind: 'stripes', a: '#f3d9b1', b: '#ecc999' },
+    card: '#fffaf0',
+    text: '#8a5a2b',
+    decor: [
+      { id: 'boba', x: 0.07, y: 0.88, scale: 0.12, rotation: deg(-10) },
+      { id: 'boba', x: 0.93, y: 0.1, scale: 0.1, rotation: deg(12) },
+      { id: 'heart-sparkle', x: 0.08, y: 0.08, scale: 0.1, rotation: deg(-8) },
+      { id: 'stars', x: 0.92, y: 0.92, scale: 0.1, rotation: 0 },
+    ],
+  },
+  {
+    id: 'coffee-date',
+    name: 'Cà phê',
+    background: { kind: 'solid', color: '#d7b899' },
+    card: '#fff8ef',
+    text: '#6b3e1f',
+    decor: [
+      { id: 'coffee', x: 0.08, y: 0.9, scale: 0.13, rotation: deg(-8) },
+      { id: 'donut', x: 0.92, y: 0.08, scale: 0.12, rotation: deg(14) },
+      { id: 'cake-slice', x: 0.92, y: 0.92, scale: 0.12, rotation: deg(6) },
+    ],
+  },
+  {
+    id: 'fruit-party',
+    name: 'Trái cây',
+    background: { kind: 'dots', color: '#fff5f5', dot: '#ffc9c9' },
+    card: '#ffffff',
+    text: '#e03131',
+    decor: [
+      { id: 'strawberry', x: 0.07, y: 0.08, scale: 0.1, rotation: deg(-14) },
+      { id: 'cherries', x: 0.93, y: 0.08, scale: 0.11, rotation: deg(10) },
+      { id: 'watermelon', x: 0.1, y: 0.93, scale: 0.16, rotation: deg(-6) },
+      { id: 'avocado', x: 0.93, y: 0.9, scale: 0.09, rotation: deg(12) },
+    ],
+  },
+  {
+    id: 'rainbow-day',
+    name: 'Cầu vồng',
+    background: { kind: 'gradient', colors: ['#a5d8ff', '#ffd6e0'] },
+    card: '#ffffff',
+    text: '#7048e8',
+    decor: [
+      { id: 'rainbow', x: 0.5, y: 0.04, scale: 0.28, rotation: 0 },
+      { id: 'cloud', x: 0.08, y: 0.92, scale: 0.14, rotation: 0 },
+      { id: 'cloud', x: 0.92, y: 0.9, scale: 0.12, rotation: 0 },
+      { id: 'sun-face', x: 0.92, y: 0.08, scale: 0.12, rotation: deg(10) },
+    ],
+  },
+  {
+    id: 'night-sky',
+    name: 'Đêm trăng',
+    background: { kind: 'gradient', colors: ['#0b1d51', '#2c3e8c'] },
+    card: '#f1f3ff',
+    text: '#ffe066',
+    decor: [
+      { id: 'crescent', x: 0.08, y: 0.08, scale: 0.13, rotation: deg(-10) },
+      { id: 'stars', x: 0.92, y: 0.08, scale: 0.12, rotation: 0 },
+      { id: 'stars', x: 0.92, y: 0.92, scale: 0.1, rotation: deg(20) },
+      { id: 'sparkles', x: 0.08, y: 0.92, scale: 0.1, rotation: 0 },
+    ],
+  },
+  {
+    id: 'love-letter',
+    name: 'Thư tình',
+    background: { kind: 'solid', color: '#ffe3ec' },
+    card: '#ffffff',
+    text: '#e64980',
+    decor: [
+      { id: 'speech-heart', x: 0.09, y: 0.08, scale: 0.13, rotation: deg(-8) },
+      { id: 'heart-arrow', x: 0.9, y: 0.07, scale: 0.16, rotation: deg(10) },
+      { id: 'kiss', x: 0.9, y: 0.93, scale: 0.12, rotation: deg(-12) },
+      { id: 'heart-big', x: 0.08, y: 0.92, scale: 0.1, rotation: deg(-10) },
+    ],
+  },
+  {
+    id: 'sweet-heart',
+    name: 'Tim hồng',
+    background: { kind: 'checker', a: '#ffffff', b: '#ffd6e0' },
+    card: '#ffffff',
+    text: '#ff5c7a',
+    decor: corners('heart-outline', 0.1, 0.06),
+  },
+  {
+    id: 'emoji-fun',
+    name: 'Biểu cảm',
+    background: { kind: 'solid', color: '#fff3bf' },
+    card: '#ffffff',
+    text: '#f08c00',
+    decor: [
+      { id: 'face-lol', x: 0.07, y: 0.07, scale: 0.11, rotation: deg(-14) },
+      { id: 'face-love', x: 0.93, y: 0.07, scale: 0.11, rotation: deg(12) },
+      { id: 'face-cool', x: 0.07, y: 0.93, scale: 0.11, rotation: deg(10) },
+      { id: 'face-wink', x: 0.93, y: 0.93, scale: 0.11, rotation: deg(-10) },
+    ],
+  },
+  {
+    id: 'cool-kid',
+    name: 'Ngầu',
+    background: { kind: 'stripes', a: '#212529', b: '#343a40' },
+    card: '#f8f9fa',
+    text: '#ffd43b',
+    decor: [
+      { id: 'lightning', x: 0.06, y: 0.1, scale: 0.07, rotation: deg(-12) },
+      { id: 'flame', x: 0.93, y: 0.9, scale: 0.09, rotation: deg(8) },
+      { id: 'star-glasses', x: 0.5, y: 0.035, scale: 0.2, rotation: 0 },
+      { id: 'face-cool', x: 0.08, y: 0.92, scale: 0.1, rotation: deg(10) },
+    ],
+  },
+  {
+    id: 'music-vibe',
+    name: 'Âm nhạc',
+    background: { kind: 'gradient', colors: ['#7048e8', '#e64980'] },
+    card: '#ffffff',
+    text: '#ffffff',
+    decor: [
+      { id: 'headphones', x: 0.5, y: 0.04, scale: 0.16, rotation: 0 },
+      { id: 'music-notes', x: 0.08, y: 0.9, scale: 0.13, rotation: deg(-10) },
+      { id: 'music-notes', x: 0.92, y: 0.12, scale: 0.11, rotation: deg(12) },
+    ],
+  },
+  {
+    id: 'kawaii-cat',
+    name: 'Mèo hồng',
+    background: { kind: 'dots', color: '#fff0f6', dot: '#fcc2d7' },
+    card: '#ffffff',
+    text: '#d6336c',
+    decor: [
+      { id: 'kitty-face', x: 0.5, y: 0.045, scale: 0.13, rotation: 0 },
+      { id: 'paws', x: 0.09, y: 0.92, scale: 0.13, rotation: deg(-10) },
+      { id: 'paws', x: 0.91, y: 0.92, scale: 0.13, rotation: deg(14) },
+    ],
+  },
+  {
+    id: 'pond',
+    name: 'Ao ếch',
+    background: { kind: 'solid', color: '#d3f9d8' },
+    card: '#ffffff',
+    text: '#2b8a3e',
+    decor: [
+      { id: 'frog', x: 0.09, y: 0.92, scale: 0.14, rotation: deg(-6) },
+      { id: 'butterfly', x: 0.92, y: 0.08, scale: 0.12, rotation: deg(14) },
+      { id: 'butterfly', x: 0.08, y: 0.08, scale: 0.08, rotation: deg(-18) },
+    ],
+  },
+  {
+    id: 'chick-sunny',
+    name: 'Gà con',
+    background: { kind: 'gradient', colors: ['#fff9db', '#ffe066'] },
+    card: '#ffffff',
+    text: '#e67700',
+    decor: [
+      { id: 'chick', x: 0.09, y: 0.91, scale: 0.12, rotation: deg(-8) },
+      { id: 'sun-face', x: 0.91, y: 0.09, scale: 0.13, rotation: deg(10) },
+      { id: 'cloud', x: 0.1, y: 0.07, scale: 0.12, rotation: 0 },
+    ],
+  },
+  {
+    id: 'butterfly-garden',
+    name: 'Vườn bướm',
+    background: { kind: 'gradient', colors: ['#e5dbff', '#d3f9d8'] },
+    card: '#ffffff',
+    text: '#7048e8',
+    decor: [
+      { id: 'flower-crown', x: 0.5, y: 0.03, scale: 0.36, rotation: 0 },
+      { id: 'butterfly', x: 0.08, y: 0.9, scale: 0.12, rotation: deg(-12) },
+      { id: 'butterfly', x: 0.92, y: 0.92, scale: 0.1, rotation: deg(16) },
+    ],
+  },
+  {
+    id: 'retro-camera',
+    name: 'Máy ảnh',
+    background: { kind: 'checker', a: '#ffe8cc', b: '#fff4e6' },
+    card: '#ffffff',
+    text: '#e8590c',
+    decor: [
+      { id: 'camera-retro', x: 0.09, y: 0.09, scale: 0.13, rotation: deg(-10) },
+      { id: 'stars', x: 0.92, y: 0.08, scale: 0.1, rotation: 0 },
+      { id: 'sparkles', x: 0.92, y: 0.92, scale: 0.1, rotation: deg(20) },
+    ],
+  },
+  {
+    id: 'pizza-night',
+    name: 'Pizza',
+    background: { kind: 'checker', a: '#ffffff', b: '#ffc9c9' },
+    card: '#ffffff',
+    text: '#c92a2a',
+    decor: [
+      { id: 'pizza', x: 0.08, y: 0.91, scale: 0.13, rotation: deg(-12) },
+      { id: 'pizza', x: 0.92, y: 0.09, scale: 0.11, rotation: deg(160) },
+      { id: 'boba', x: 0.93, y: 0.9, scale: 0.09, rotation: deg(10) },
+    ],
+  },
+  {
+    id: 'ice-cream',
+    name: 'Kem mát',
+    background: { kind: 'stripes', a: '#d0ebff', b: '#e7f5ff' },
+    card: '#ffffff',
+    text: '#1c7ed6',
+    decor: [
+      { id: 'ice-cream', x: 0.07, y: 0.88, scale: 0.08, rotation: deg(-10) },
+      { id: 'ice-cream', x: 0.93, y: 0.12, scale: 0.07, rotation: deg(14) },
+      { id: 'donut', x: 0.08, y: 0.08, scale: 0.1, rotation: deg(-8) },
+      { id: 'cherries', x: 0.92, y: 0.92, scale: 0.09, rotation: deg(8) },
+    ],
+  },
+  {
+    id: 'fairy',
+    name: 'Tiên nữ',
+    background: { kind: 'gradient', colors: ['#f3d9fa', '#d0bfff'] },
+    card: '#ffffff',
+    text: '#862e9c',
+    decor: [
+      { id: 'tiara', x: 0.5, y: 0.035, scale: 0.16, rotation: 0 },
+      { id: 'heart-sparkle', x: 0.08, y: 0.92, scale: 0.1, rotation: deg(-8) },
+      { id: 'butterfly', x: 0.92, y: 0.92, scale: 0.1, rotation: deg(12) },
+      { id: 'sparkles', x: 0.08, y: 0.08, scale: 0.1, rotation: 0 },
+    ],
+  },
+  {
+    id: 'gentleman',
+    name: 'Quý ông',
+    background: { kind: 'solid', color: '#e9ecef' },
+    card: '#ffffff',
+    text: '#343a40',
+    decor: [
+      { id: 'cap', x: 0.5, y: 0.04, scale: 0.2, rotation: 0 },
+      { id: 'mustache', x: 0.5, y: 0.975, scale: 0.18, rotation: 0 },
+      { id: 'round-glasses', x: 0.09, y: 0.92, scale: 0.14, rotation: deg(-10) },
+    ],
+  },
+  {
+    id: 'sweet-dreams',
+    name: 'Ngủ ngon',
+    background: { kind: 'gradient', colors: ['#364fc7', '#9775fa'] },
+    card: '#f8f9ff',
+    text: '#ffffff',
+    decor: [
+      { id: 'face-sleepy', x: 0.08, y: 0.08, scale: 0.11, rotation: deg(-10) },
+      { id: 'crescent', x: 0.92, y: 0.08, scale: 0.11, rotation: deg(10) },
+      { id: 'cloud', x: 0.9, y: 0.92, scale: 0.14, rotation: 0 },
+      { id: 'stars', x: 0.08, y: 0.92, scale: 0.09, rotation: 0 },
+    ],
+  },
+];
+
 export const BOOTH_THEMES: BoothTheme[] = [
   {
     id: 'pink',
@@ -566,6 +938,7 @@ export const BOOTH_THEMES: BoothTheme[] = [
     card: '#ffffff',
     text: '#ffffff',
   },
+  ...MORE_THEMES,
   {
     id: 'mint',
     name: 'Bạc hà',

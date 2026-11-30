@@ -814,17 +814,14 @@ export function CameraComposer({
     setBoothImage(null);
   }
 
-  /** One moment to the picked friends, or one into each picked group. */
+  /** One moment, to the picked groups and friends together. */
   async function post(
     uri: string,
     text: string,
     opts: NonNullable<Parameters<typeof api.createMoment>[3]>,
   ) {
     const withMusic = { ...opts, music: song };
-    if (groupTargets.length === 0)
-      return void (await api.createMoment(uri, text, recipients, withMusic));
-    for (const groupId of groupTargets)
-      await api.createMoment(uri, text, [], { ...withMusic, groupId });
+    await api.createMoment(uri, text, recipients, { ...withMusic, groupIds: groupTargets });
   }
 
   async function send() {

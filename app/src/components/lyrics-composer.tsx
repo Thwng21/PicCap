@@ -170,10 +170,7 @@ export function LyricsComposer({
         lyricsId: lyrics?.id,
         lyricsOffsetMs: lyrics ? offsetMs : undefined,
       };
-      if (groupTargets.length)
-        for (const groupId of groupTargets)
-          await api.createLyricsMoment({ ...base, recipientIds: [], groupId });
-      else await api.createLyricsMoment({ ...base, recipientIds: recipients });
+      await api.createLyricsMoment({ ...base, recipientIds: recipients, groupIds: groupTargets });
       if (Platform.OS !== 'web')
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       reset();

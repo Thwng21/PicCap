@@ -7,6 +7,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { isBucket, SupabaseStorage } from './supabase-storage.js';
 
@@ -16,6 +17,8 @@ import { isBucket, SupabaseStorage } from './supabase-storage.js';
  * hour. The address itself needs no sign-in: file names are random UUIDs nobody can guess.
  */
 @Public()
+// A feed loads many pictures at once; signed links are reused for a while (REUSE_MS).
+@SkipThrottle()
 @Controller('media')
 export class MediaController {
   private readonly logger = new Logger(MediaController.name);

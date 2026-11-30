@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { groupMembers, groups, messages, users } from '../db/schema.js';
 import { upNow } from '../users/users.repository.js';
@@ -23,20 +23,29 @@ const memberColumns = {
   displayName: users.displayName,
   avatarUrl: users.avatarUrl,
   role: groupMembers.role,
+  lastReadAt: groupMembers.lastReadAt,
 };
+
+export type GroupRole = 'admin' | 'deputy' | 'member';
+/** Admins and deputies run the members and the chat. */
+const canManage = (role: GroupRole) => role === 'admin' || role === 'deputy';
 
 export interface GroupView {
   id: string;
   name: string;
   emoji: string;
   createdAt: Date;
-  myRole: 'admin' | 'member';
+  myRole: GroupRole;
+  /** Turned off: the chat shows what was sent, and nobody can send more. */
+  chatLocked: boolean;
   members: {
     id: string;
     username: string;
     displayName: string;
     avatarUrl: string | null;
-    role: 'admin' | 'member';
+    role: GroupRole;
+    /** Up to when they've read the group's chat (their "seen" avatars show there). */
+    lastReadAt: Date | null;
   }[];
 }
 
@@ -53,14 +62,24 @@ export class GroupsService {
     private readonly storage: ImageStorage,
   ) {}
 
-  /** Deletes the group; its chat goes with it, voice recordings included. */
+  /** Deletes the group; its chat goes with it, voice recordings, photos and videos included. */
   private async dropGroup(groupId: string) {
-    const voices = await this.db
-      .select({ url: messages.audioUrl })
+    const files = await this.db
+      .select({ audio: messages.audioUrl, media: messages.mediaUrl })
       .from(messages)
-      .where(and(eq(messages.groupId, groupId), isNotNull(messages.audioUrl)));
+      .where(
+        and(
+          eq(messages.groupId, groupId),
+          or(isNotNull(messages.audioUrl), isNotNull(messages.mediaUrl)),
+        ),
+      );
     await this.db.delete(groups).where(eq(groups.id, groupId));
-    void Promise.all(voices.map((v) => this.storage.remove(v.url)));
+    void Promise.all(
+      files.flatMap((f) => [
+        this.storage.remove(f.audio),
+        this.storage.remove(f.media),
+      ]),
+    );
   }
 
   /** Throws unless all of `userIds` are friends of `meId`. */
@@ -132,7 +151,7 @@ export class GroupsService {
       ]);
       return g;
     });
-    return this.announce(group.id);
+    return this.announce(group.id, meId);
   }
 
   async list(meId: string): Promise<GroupView[]> {
@@ -162,6 +181,7 @@ export class GroupsService {
       emoji: g.emoji,
       createdAt: g.createdAt,
       myRole: roleOf.get(g.id)!,
+      chatLocked: g.chatLocked,
       members: members
         .filter((m) => m.groupId === g.id)
         .map((m) => ({
@@ -170,6 +190,7 @@ export class GroupsService {
           displayName: m.displayName,
           avatarUrl: m.avatarUrl,
           role: m.role,
+          lastReadAt: m.lastReadAt,
         })),
     }));
   }
@@ -188,11 +209,16 @@ export class GroupsService {
   ) {
     await this.requireMember(meId, groupId);
     await this.db.update(groups).set(changes).where(eq(groups.id, groupId));
-    return this.announce(groupId);
+    return this.announce(groupId, meId);
   }
 
+  /** Admins and deputies only. */
   async addMembers(meId: string, groupId: string, userIds: string[]) {
-    await this.requireMember(meId, groupId);
+    const me = await this.requireMember(meId, groupId);
+    if (!canManage(me.role))
+      throw new ForbiddenException(
+        'Chỉ quản trị viên hoặc phó nhóm mới thêm được thành viên',
+      );
     const current = new Set(await this.memberIds(groupId));
     const fresh = [...new Set(userIds)].filter((id) => !current.has(id));
     if (fresh.length === 0) return this.get(meId, groupId);
@@ -204,14 +230,30 @@ export class GroupsService {
         fresh.map((userId) => ({ groupId, userId, role: 'member' as const })),
       )
       .onConflictDoNothing();
-    return this.announce(groupId);
+    return this.announce(groupId, meId);
   }
 
-  /** Leave (yourself) or remove someone (admins). An empty group is deleted. */
+  /**
+   * Leave (yourself) or remove someone: admins remove anyone, deputies remove ordinary
+   * members. An empty group is deleted.
+   */
   async removeMember(meId: string, groupId: string, userId: string) {
     const me = await this.requireMember(meId, groupId);
-    if (userId !== meId && me.role !== 'admin')
-      throw new ForbiddenException('Chỉ quản trị viên mới xoá được thành viên');
+    if (userId !== meId) {
+      if (!canManage(me.role))
+        throw new ForbiddenException(
+          'Chỉ quản trị viên hoặc phó nhóm mới xoá được thành viên',
+        );
+      if (me.role === 'deputy') {
+        const them = await this.requireMember(userId, groupId).catch(
+          () => null,
+        );
+        if (them && them.role !== 'member')
+          throw new ForbiddenException(
+            'Phó nhóm chỉ xoá được thành viên thường',
+          );
+      }
+    }
     const before = await this.memberIds(groupId);
     const [removed] = await this.db
       .delete(groupMembers)
@@ -252,9 +294,62 @@ export class GroupsService {
             ),
           );
       }
-      await this.announce(groupId);
+      await this.announce(groupId, meId);
     }
     this.realtime.emit([userId], { type: 'group.left', groupId });
+  }
+
+  /** The admin makes a member a deputy (phó nhóm), or a deputy a member again. */
+  async setRole(
+    meId: string,
+    groupId: string,
+    userId: string,
+    role: 'deputy' | 'member',
+  ) {
+    await this.requireAdmin(meId, groupId);
+    if (userId === meId)
+      throw new BadRequestException('Không thể đổi vai trò của chính mình');
+    const them = await this.requireMember(userId, groupId).catch(() => {
+      throw new NotFoundException('Người này không ở trong nhóm');
+    });
+    if (them.role === 'admin')
+      throw new BadRequestException('Không thể đổi vai trò của quản trị viên');
+    await this.db
+      .update(groupMembers)
+      .set({ role })
+      .where(
+        and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)),
+      );
+    return this.announce(groupId, meId);
+  }
+
+  /** Admins and deputies turn the chat off (nobody can send) or back on. */
+  async setChatLocked(meId: string, groupId: string, locked: boolean) {
+    const me = await this.requireMember(meId, groupId);
+    if (!canManage(me.role))
+      throw new ForbiddenException(
+        'Chỉ quản trị viên hoặc phó nhóm mới tắt được cuộc trò chuyện',
+      );
+    await this.db
+      .update(groups)
+      .set({ chatLocked: locked })
+      .where(eq(groups.id, groupId));
+    return this.announce(groupId, meId);
+  }
+
+  /** Throws when the group's chat is turned off (the admin can always still send). */
+  async requireChatOpen(meId: string, groupId: string) {
+    const [g] = await this.db
+      .select({ locked: groups.chatLocked })
+      .from(groups)
+      .where(eq(groups.id, groupId))
+      .limit(1);
+    if (!g?.locked) return;
+    const me = await this.requireMember(meId, groupId);
+    if (me.role !== 'admin')
+      throw new ForbiddenException(
+        'Cuộc trò chuyện nhóm đã bị tắt, không gửi được tin nhắn',
+      );
   }
 
   /** Throws unless I'm an admin of this group (a 404 when I'm not in it at all). */
@@ -286,18 +381,17 @@ export class GroupsService {
   }
 
   /** Tells every member the group changed, and returns it (as seen by any member). */
-  private async announce(groupId: string): Promise<GroupView> {
+  private async announce(groupId: string, meId?: string): Promise<GroupView> {
     const ids = await this.memberIds(groupId);
     const view = await this.get(ids[0], groupId);
-    for (const id of ids) {
-      this.realtime.emit([id], {
-        type: 'group.updated',
-        group: {
-          ...view,
-          myRole: view.members.find((m) => m.id === id)?.role ?? 'member',
-        },
-      });
-    }
-    return view;
+    // Each member's copy carries their own role.
+    const asSeenBy = (id: string): GroupView => ({
+      ...view,
+      myRole: view.members.find((m) => m.id === id)?.role ?? 'member',
+    });
+    for (const id of ids)
+      this.realtime.emit([id], { type: 'group.updated', group: asSeenBy(id) });
+    // The answer to whoever made the change is as they see it, with their own role.
+    return asSeenBy(meId ?? ids[0]);
   }
 }

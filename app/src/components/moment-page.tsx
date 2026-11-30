@@ -76,16 +76,14 @@ export function FloatLayer({ floats, onDone }: { floats: Float[]; onDone: (id: n
   );
 }
 
-/** Who posted, when, in which group; the bin for your own. */
+/** Who posted and when; the bin for your own. (The group shows in the reply box.) */
 export function MomentHeader({
   moment,
   meId,
-  group,
   onDelete,
 }: {
   moment: Moment;
   meId: string;
-  group?: GroupLabel;
   onDelete: (m: Moment) => void;
 }) {
   const mine = moment.author.id === meId;
@@ -97,14 +95,6 @@ export function MomentHeader({
       </AppText>
       {moment.author.up && <UpBadge small />}
       <AppText variant="muted">{timeAgo(moment.createdAt)}</AppText>
-      {group && (
-        <View style={styles.groupTag}>
-          <AppText style={{ fontSize: 12 }}>{group.emoji}</AppText>
-          <AppText variant="caption" style={{ fontSize: 12 }} numberOfLines={1}>
-            {group.name}
-          </AppText>
-        </View>
-      )}
       {mine && (
         <Pressable
           hitSlop={10}
@@ -117,22 +107,61 @@ export function MomentHeader({
   );
 }
 
-/** The photo or video, pinch to zoom, with its caption and a share button. */
+/**
+ * Shares a moment's photo or video to other apps (the system share sheet). On the feed it
+ * sits in the top bar; elsewhere in the photo's corner.
+ */
+export function ShareMomentButton({ moment, overPhoto }: { moment: Moment; overPhoto?: boolean }) {
+  const [sharing, setSharing] = useState(false);
+  async function share() {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      await shareMoment(moment);
+    } catch (e) {
+      if (Platform.OS === 'web') window.alert((e as Error).message);
+      else Alert.alert('Không chia sẻ được', (e as Error).message);
+    } finally {
+      setSharing(false);
+    }
+  }
+  const color = overPhoto ? '#fff' : Colors.text;
+  return (
+    <Pressable
+      onPress={share}
+      hitSlop={8}
+      accessibilityLabel="Chia sẻ khoảnh khắc"
+      style={({ pressed }) => [
+        overPhoto ? styles.share : styles.shareBar,
+        pressed && { opacity: 0.7 },
+      ]}>
+      {sharing ? (
+        <ActivityIndicator size="small" color={color} />
+      ) : (
+        <Icon name="share" size={overPhoto ? 20 : 22} color={color} weight="bold" />
+      )}
+    </Pressable>
+  );
+}
+
+/** The photo or video, pinch to zoom, with its caption and (unless `noShare`) a share button. */
 export function MomentPhoto({
   moment,
   size,
   active = true,
   floats = [],
   onFloatDone,
+  noShare,
 }: {
   moment: Moment;
   size: number;
+  /** The share button is elsewhere (the feed's top bar). */
+  noShare?: boolean;
   /** Videos only play when true. */
   active?: boolean;
   floats?: Float[];
   onFloatDone?: (id: number) => void;
 }) {
-  const [sharing, setSharing] = useState(false);
   // A friend's moment on screen for a second: they've seen it ("Ai đã xem", with Up).
   useRecordView(moment, active);
 
@@ -177,19 +206,6 @@ export function MomentPhoto({
       zIndex: k > 1.01 ? 100 : 0,
     };
   });
-
-  async function share() {
-    if (sharing) return;
-    setSharing(true);
-    try {
-      await shareMoment(moment);
-    } catch (e) {
-      if (Platform.OS === 'web') window.alert((e as Error).message);
-      else Alert.alert('Không chia sẻ được', (e as Error).message);
-    } finally {
-      setSharing(false);
-    }
-  }
 
   return (
     <GestureDetector gesture={zoomGesture}>
@@ -248,17 +264,7 @@ export function MomentPhoto({
           />
         )}
         {onFloatDone && <FloatLayer floats={floats} onDone={onFloatDone} />}
-        <Pressable
-          onPress={share}
-          hitSlop={8}
-          accessibilityLabel="Chia sẻ"
-          style={({ pressed }) => [styles.share, pressed && { opacity: 0.7 }]}>
-          {sharing ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <Icon name="share" size={18} color="#fff" />
-          )}
-        </Pressable>
+        {!noShare && <ShareMomentButton moment={moment} overPhoto />}
       </Animated.View>
     </GestureDetector>
   );
@@ -374,7 +380,7 @@ export function MomentActions({
             sent
               ? 'Đã gửi ✓'
               : group
-                ? `Trả lời trong ${group.name}…`
+                ? `Trả lời trong ${[...group.name].length > 16 ? `${[...group.name].slice(0, 15).join('').trimEnd()}…` : `${group.name}…`}`
                 : `Trả lời ${moment.author.displayName.split(' ')[0]}…`
           }
           placeholderTextColor={sent ? Colors.accent : Colors.textMuted}
@@ -495,7 +501,7 @@ export function MomentPage({
   const { floats, burst, remove } = useFloats();
   return (
     <View style={[styles.page, { height }]}>
-      <MomentHeader moment={moment} meId={meId} group={group} onDelete={onDelete} />
+      <MomentHeader moment={moment} meId={meId} onDelete={onDelete} />
       <MomentPhoto
         moment={moment}
         size={size}
@@ -534,6 +540,14 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  shareBar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   musicWrap: { position: 'absolute', top: Spacing.three, left: Spacing.three },
   captionWrap: {
     position: 'absolute',
@@ -552,16 +566,6 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
   },
   activityItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  groupTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    maxWidth: 140,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 2,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.accentSoft,
-  },
   replyRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -91,7 +91,16 @@ export interface MomentEffects {
   stickers?: PlacedSticker[];
 }
 
-export type CaptionKind = 'text' | 'date' | 'time' | 'location' | 'weather' | 'streak' | 'colors';
+export type CaptionKind =
+  | 'text'
+  | 'date'
+  | 'time'
+  | 'location'
+  | 'weather'
+  | 'streak'
+  | 'colors'
+  /** Ready-made, worked out on the phone: Tết countdown, lunar date, moon, mood… */
+  | 'special';
 export type CaptionEffect = 'none' | 'rainbow' | 'bounce' | 'glow' | 'wave' | 'typewriter';
 
 /** How a caption is shown: what it is, its icon, and its animation. */
@@ -144,8 +153,10 @@ export interface Moment {
   music?: Song | null;
   /** Lyrics moments: the song's synced lyrics (null when none were found). */
   lyrics?: LyricLine[] | null;
-  /** Posted into this group. */
+  /** The first group it was posted into. */
   groupId: string | null;
+  /** Every group it was posted into (one moment can go to several). */
+  groupIds?: string[];
   createdAt: string;
   author: User;
   reactions: Reaction[];
@@ -164,7 +175,9 @@ export interface Page<T> {
 }
 
 export interface GroupMember extends User {
-  role: 'admin' | 'member';
+  role: GroupRole;
+  /** Up to when they've read the group's chat. */
+  lastReadAt?: string | null;
 }
 
 export interface Group {
@@ -172,9 +185,14 @@ export interface Group {
   name: string;
   emoji: string;
   createdAt: string;
-  myRole: 'admin' | 'member';
+  myRole: GroupRole;
+  /** The chat is turned off: messages stay, nobody can send. */
+  chatLocked?: boolean;
   members: GroupMember[];
 }
+
+/** admin (quản trị viên), deputy (phó nhóm: add/remove members, turn the chat off), member. */
+export type GroupRole = 'admin' | 'deputy' | 'member';
 
 /** Where a message lives: a chat with one friend, or a group's chat. */
 export type ChatTarget = { kind: 'dm'; id: string } | { kind: 'group'; id: string };
@@ -194,6 +212,10 @@ export interface Message {
   audioUrl?: string | null;
   durationMs?: number | null;
   waveform?: number[] | null;
+  /** A photo or video: its file, kind and height / width (the caption is the body). */
+  mediaUrl?: string | null;
+  mediaType?: 'photo' | 'video' | null;
+  mediaAspect?: number | null;
   /** When the sender last changed the text. */
   editedAt?: string | null;
   readAt: string | null;
