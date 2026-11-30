@@ -29,7 +29,25 @@ const uuid = z.uuid();
 /** Pieces of one video: one per camera flip, plus one. */
 const MAX_SEGMENTS = 12;
 
-/** Multipart text fields: `recipientIds` is a comma-separated list, empty for all friends. */
+/** A comma-separated list of ids (multipart text field). */
+const idList = (max: number) =>
+  z
+    .string()
+    .optional()
+    .transform((s) =>
+      s
+        ? s
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [],
+    )
+    .pipe(z.array(z.uuid()).max(max));
+
+/**
+ * Multipart text fields: `recipientIds` and `groupIds` are comma-separated lists; both
+ * empty means all friends.
+ */
 const createMomentSchema = z.object({
   caption: z.string().trim().max(80).optional(),
   /** JSON: the caption's kind, icon, animation and (for colours) palette. */
@@ -59,6 +77,7 @@ const createMomentSchema = z.object({
             'location',
             'weather',
             'streak',
+            'special',
             'colors',
           ]),
           icon: z.string().max(16).optional(),
@@ -72,18 +91,9 @@ const createMomentSchema = z.object({
         })
         .optional(),
     ),
-  recipientIds: z
-    .string()
-    .optional()
-    .transform((s) =>
-      s
-        ? s
-            .split(',')
-            .map((x) => x.trim())
-            .filter(Boolean)
-        : [],
-    )
-    .pipe(z.array(z.uuid()).max(100)),
+  recipientIds: idList(100),
+  /** Groups to post into, together with `recipientIds`. */
+  groupIds: idList(20),
   /** JSON: a song from /music to play over the moment. */
   music: z
     .string()
@@ -116,7 +126,7 @@ const createMomentSchema = z.object({
         })
         .optional(),
     ),
-  /** Post into this group (instead of to friends). */
+  /** Older apps: one group. */
   groupId: z.uuid().optional(),
   /** Videos only. */
   durationMs: z.coerce.number().int().min(0).max(61_000).optional(),
@@ -160,6 +170,7 @@ const voiceMomentSchema = z.object({
   caption: createMomentSchema.shape.caption,
   captionStyle: createMomentSchema.shape.captionStyle,
   recipientIds: createMomentSchema.shape.recipientIds,
+  groupIds: createMomentSchema.shape.groupIds,
   groupId: z.uuid().optional(),
   durationMs: z.coerce.number().int().min(300).max(MAX_VOICE_MS),
   waveform: waveformField,
@@ -185,8 +196,13 @@ const lyricsMomentSchema = z.strictObject({
   /** Where the preview sits in the song (set by tapping the line being sung). */
   lyricsOffsetMs: z.number().int().min(-600_000).max(3_600_000).optional(),
   recipientIds: z.array(z.uuid()).max(100).default([]),
+  groupIds: z.array(z.uuid()).max(20).default([]),
   groupId: z.uuid().optional(),
 });
+
+/** The groups asked for: `groupIds`, plus `groupId` from older apps. */
+const groupsOf = (body: { groupIds: string[]; groupId?: string }) =>
+  body.groupId ? [body.groupId, ...body.groupIds] : body.groupIds;
 
 const isoDate = z.iso.datetime({ offset: true }).transform((s) => new Date(s));
 
@@ -265,7 +281,7 @@ export class MomentsController {
       body.music.title.slice(0, 80),
       body.recipientIds,
       { kind: 'text', icon: '🎵' },
-      body.groupId,
+      groupsOf(body),
       {
         ...body.music,
         lyricsOffsetMs: lyrics && offset !== null ? offset : undefined,
@@ -299,7 +315,7 @@ export class MomentsController {
       body.caption,
       body.recipientIds,
       body.captionStyle,
-      body.groupId,
+      groupsOf(body),
     );
   }
 
@@ -339,7 +355,7 @@ export class MomentsController {
       body.caption,
       body.recipientIds,
       body.captionStyle,
-      body.groupId,
+      groupsOf(body),
       body.music,
     );
   }

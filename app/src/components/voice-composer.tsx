@@ -22,9 +22,12 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { mix } from '@/constants/themes';
 import { api } from '@/lib/api';
+import { useMe } from '@/lib/auth';
 import { themedStyles } from '@/lib/themed-styles';
-import type { Group, User } from '@/lib/types';
+import type { CaptionStyle, Group, User } from '@/lib/types';
 import { MAX_VOICE_MS, formatClock, useVoiceRecorder } from '@/lib/voice';
+import { CaptionBadge } from './caption-badge';
+import { CaptionSheet } from './caption-sheet';
 import { Icon } from './icon';
 import { RecipientPicker } from './recipient-picker';
 import { AppText, IconButton } from './ui';
@@ -53,7 +56,12 @@ export function VoiceComposer({
   const { width, height } = useWindowDimensions();
   const size = Math.min(width - Spacing.three * 2, height * 0.46, 560);
   const rec = useVoiceRecorder();
+  const me = useMe();
   const [caption, setCaption] = useState('');
+  /** A quick caption's kind and icon ('text' with the mic: your own words). */
+  const [captionStyle, setCaptionStyle] = useState<CaptionStyle>(VOICE_TEXT);
+  const [captionSheet, setCaptionSheet] = useState(false);
+  const [editingCaption, setEditingCaption] = useState(false);
   const [recipients, setRecipients] = useState<string[]>([]);
   const [groupTargets, setGroupTargets] = useState<string[]>(
     defaultGroupId ? [defaultGroupId] : [],
@@ -76,6 +84,7 @@ export function VoiceComposer({
   function reset() {
     void rec.discard();
     setCaption('');
+    setCaptionStyle(VOICE_TEXT);
     setRecipients([]);
     setError(null);
     setBusy(false);
@@ -91,11 +100,10 @@ export function VoiceComposer({
     setBusy(true);
     setError(null);
     try {
-      const style = { kind: 'text' as const, icon: '🎙️' };
-      if (groupTargets.length)
-        for (const groupId of groupTargets)
-          await api.createVoiceMoment(rec.clip, caption, [], { captionStyle: style, groupId });
-      else await api.createVoiceMoment(rec.clip, caption, recipients, { captionStyle: style });
+      await api.createVoiceMoment(rec.clip, caption, recipients, {
+        captionStyle,
+        groupIds: groupTargets,
+      });
       if (Platform.OS !== 'web')
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       reset();
@@ -144,15 +152,36 @@ export function VoiceComposer({
                 )}
                 {rec.phase === 'done' && (
                   <View style={styles.captionWrap}>
-                    <TextInput
-                      value={caption}
-                      onChangeText={setCaption}
-                      maxLength={80}
-                      placeholder="Thêm chú thích…"
-                      placeholderTextColor="rgba(255,255,255,0.7)"
-                      style={styles.caption}
-                      returnKeyType="done"
-                    />
+                    {caption && captionStyle.kind !== 'text' && !editingCaption ? (
+                      // A quick caption: tap it to pick another.
+                      <Pressable onPress={() => setCaptionSheet(true)} style={{ maxWidth: '86%' }}>
+                        <CaptionBadge text={caption} style={captionStyle} />
+                      </Pressable>
+                    ) : (
+                      <TextInput
+                        value={caption}
+                        onChangeText={(t) => {
+                          setCaption(t);
+                          // Typing over a quick caption turns it into your own words.
+                          if (captionStyle.kind !== 'text')
+                            setCaptionStyle({ ...VOICE_TEXT, effect: captionStyle.effect });
+                        }}
+                        onFocus={() => setEditingCaption(true)}
+                        onBlur={() => setEditingCaption(false)}
+                        autoFocus={editingCaption}
+                        maxLength={80}
+                        placeholder="Thêm chú thích…"
+                        placeholderTextColor="rgba(255,255,255,0.7)"
+                        style={styles.caption}
+                        returnKeyType="done"
+                      />
+                    )}
+                    <Pressable
+                      onPress={() => setCaptionSheet(true)}
+                      style={({ pressed }) => [styles.quickButton, pressed && { opacity: 0.7 }]}
+                      accessibilityLabel="Chú thích nhanh">
+                      <AppText style={{ fontSize: 16 }}>✨</AppText>
+                    </Pressable>
                   </View>
                 )}
               </View>
@@ -199,10 +228,35 @@ export function VoiceComposer({
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
+        <CaptionSheet
+          visible={captionSheet}
+          meId={me.id}
+          value={
+            caption && captionStyle.kind !== 'text' ? { text: caption, style: captionStyle } : null
+          }
+          palette={null}
+          voiceMs={rec.clip?.durationMs}
+          onChange={(c) => {
+            setCaption(c?.text ?? '');
+            setCaptionStyle(c?.style ?? { ...VOICE_TEXT, effect: captionStyle.effect });
+          }}
+          onWrite={() => {
+            setCaptionSheet(false);
+            if (captionStyle.kind !== 'text') {
+              setCaption('');
+              setCaptionStyle({ ...VOICE_TEXT, effect: captionStyle.effect });
+            }
+            setEditingCaption(true);
+          }}
+          onClose={() => setCaptionSheet(false)}
+        />
       </SafeAreaProvider>
     </Modal>
   );
 }
+
+/** A caption you write yourself, shown with the mic. */
+const VOICE_TEXT: CaptionStyle = { kind: 'text', icon: '🎙️' };
 
 /** The frame before and while recording: the mic button, the time, the live waveform. */
 function Recording({
@@ -319,11 +373,22 @@ const styles = themedStyles(() => ({
     bottom: Spacing.three,
     left: Spacing.four,
     right: Spacing.four,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+  },
+  quickButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.35)',
   },
   caption: {
     minWidth: 160,
-    maxWidth: '100%',
+    flexShrink: 1,
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',

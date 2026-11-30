@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b2e735f1-0951-4b41-8518-be26ca857c7d",
+  "prevIds": [
+    "5a1bfe59-57c4-4ffe-a5d7-b82d0a512e92"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "groups",
+        "chat_locked"
+      ],
+      "writes": [
+        "s|col|public.groups.chat_locked",
+        "n|col|public.groups.chat_locked",
+        "e|col|public.groups.chat_locked"
+      ],
+      "reads": [
+        "n|tbl|public.groups",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "chat_locked",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

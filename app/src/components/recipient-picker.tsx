@@ -8,8 +8,8 @@ import { themedStyles } from '@/lib/themed-styles';
 
 /**
  * "Tất cả", then your groups, then one bubble per friend. Nothing picked means every
- * friend, the same as Locket's default audience. Groups and friends don't mix: picking
- * one kind clears the other, and each picked group gets its own post.
+ * friend, the same as Locket's default audience. Groups and friends can be picked
+ * together: it is still one moment, and someone in several of them sees it once.
  */
 export function RecipientPicker({
   friends,
@@ -30,11 +30,9 @@ export function RecipientPicker({
   const toggle = (id: string) => {
     // Each friend toggles on its own; picking them all stays a hand-picked list.
     // Only the "Tất cả" button means everyone.
-    onChangeGroups?.([]);
     onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   };
   const toggleGroup = (id: string) => {
-    onChange([]);
     onChangeGroups?.(
       selectedGroups.includes(id)
         ? selectedGroups.filter((x) => x !== id)
@@ -42,24 +40,25 @@ export function RecipientPicker({
     );
   };
 
-  const names = selectedGroups.length
-    ? groups.filter((g) => selectedGroups.includes(g.id)).map((g) => `${g.emoji} ${g.name}`)
-    : friends.filter((f) => selected.includes(f.id)).map((f) => f.displayName.split(' ')[0]);
+  const names = [
+    ...groups.filter((g) => selectedGroups.includes(g.id)).map((g) => `${g.emoji} ${g.name}`),
+    ...friends.filter((f) => selected.includes(f.id)).map((f) => f.displayName.split(' ')[0]),
+  ];
   const summary = everyone
     ? 'Tất cả bạn bè'
     : names.length <= 3
       ? names.join(', ')
-      : `${names.slice(0, 2).join(', ')} và ${names.length - 2} ${selectedGroups.length ? 'nhóm' : 'người'} khác`;
+      : `${names.slice(0, 2).join(', ')} và ${names.length - 2} khác`;
 
   return (
     <View style={{ gap: Spacing.two }}>
       <View style={styles.header}>
-        <AppText variant="caption">
+        <AppText variant="caption" numberOfLines={1} style={{ flexShrink: 1 }}>
           Gửi tới: <AppText style={styles.summary}>{summary}</AppText>
         </AppText>
         {friends.length + groups.length > 1 && (
           <AppText variant="muted" style={{ fontSize: 11 }}>
-            Chạm để chọn 1 hoặc nhiều người
+            Chọn nhiều nhóm và nhiều người
           </AppText>
         )}
       </View>

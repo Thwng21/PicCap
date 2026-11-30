@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { View } from 'react-native';
 
+import { CallRinger } from '@/components/call-ringer';
 import { DesktopSidebar } from '@/components/desktop-sidebar';
 import { Colors } from '@/constants/theme';
 import { useDesktop } from '@/lib/layout';
@@ -34,6 +35,12 @@ export default function AppLayout() {
       <Stack.Screen name="profile/appearance" />
       <Stack.Screen name="messages/index" />
       <Stack.Screen name="messages/[friendId]" />
+      {/* Full screen, no swipe back: hanging up is the way out. */}
+      <Stack.Screen
+        name="call/[id]"
+        options={{ presentation: 'fullScreenModal', gestureEnabled: false }}
+      />
+      <Stack.Screen name="add/[username]" options={{ presentation: desktop ? 'card' : 'modal' }} />
       <Stack.Screen name="groups/new" options={{ presentation: desktop ? 'card' : 'modal' }} />
       <Stack.Screen name="groups/[id]/index" />
       <Stack.Screen name="groups/[id]/chat" />
@@ -51,6 +58,7 @@ export default function AppLayout() {
         ) : (
           stack
         )}
+        <CallRinger />
       </UnreadProvider>
     </RealtimeProvider>
   );

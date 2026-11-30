@@ -1,3 +1,4 @@
+import Head from 'expo-router/head';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -93,6 +94,14 @@ export default function WelcomeScreen() {
 
   return (
     <View style={styles.root}>
+      {/* Web: the tab's title and the description search engines show. */}
+      <Head>
+        <title>PicCap · Chia sẻ khoảnh khắc với bạn thân</title>
+        <meta
+          name="description"
+          content="Chụp, quay, ghi âm và gửi ngay cho bạn bè hoặc cả nhóm. Nhắn tin, gọi video và dòng thời gian kỷ niệm."
+        />
+      </Head>
       <Aurora />
       <SafeAreaView style={styles.safe}>
         <Animated.View entering={FadeInDown.duration(600)} style={styles.brand}>

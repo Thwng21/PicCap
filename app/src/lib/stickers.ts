@@ -1,3 +1,4 @@
+import { EXTRA_STICKERS } from './stickers-extra';
 import { FESTIVE_STICKERS } from './stickers-festive';
 import { SEASONAL_STICKERS } from './stickers-seasonal';
 
@@ -13,6 +14,8 @@ export interface StickerDef {
   /** Starting width as a fraction of the frame, and starting centre. */
   scale: number;
   y: number;
+  /** More words the sticker search matches, besides the name. */
+  tags?: string;
 }
 
 const svg = (w: number, h: number, body: string) =>
@@ -240,6 +243,11 @@ const BASE_STICKERS: StickerDef[] = [
 ];
 
 /** Everyday stickers first, then the holiday and seasonal ones. */
-export const STICKERS: StickerDef[] = [...BASE_STICKERS, ...FESTIVE_STICKERS, ...SEASONAL_STICKERS];
+export const STICKERS: StickerDef[] = [
+  ...BASE_STICKERS,
+  ...EXTRA_STICKERS,
+  ...FESTIVE_STICKERS,
+  ...SEASONAL_STICKERS,
+];
 
 export const STICKERS_BY_ID = new Map(STICKERS.map((s) => [s.id, s]));

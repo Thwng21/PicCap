@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import type { ColorValue, StyleProp, ViewStyle } from 'react-native';
+import { Platform, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 
@@ -69,6 +69,11 @@ const ICONS = {
   },
   sparkles: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
   shield: { ios: 'lock.shield.fill', android: 'shield_lock', web: 'shield_lock' },
+  qr: { ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' },
+  scan: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' },
+  link: { ios: 'link', android: 'link', web: 'link' },
+  videoCall: { ios: 'video.fill', android: 'video_call', web: 'video_call' },
+  phoneDown: { ios: 'phone.down.fill', android: 'call_end', web: 'call_end' },
 } as const satisfies Record<string, SymbolName>;
 
 export type IconName = keyof typeof ICONS;
@@ -77,12 +82,23 @@ export function Icon({
   name,
   size = 24,
   color = Colors.text,
+  weight,
   style,
 }: {
   name: IconName;
   size?: number;
   color?: ColorValue;
+  /** Stroke weight (iPhone's SF Symbols; elsewhere the regular one). */
+  weight?: 'regular' | 'medium' | 'semibold' | 'bold' | 'heavy';
   style?: StyleProp<ViewStyle>;
 }) {
-  return <SymbolView name={ICONS[name]} size={size} tintColor={color} style={style} />;
+  return (
+    <SymbolView
+      name={ICONS[name]}
+      size={size}
+      tintColor={color}
+      weight={Platform.OS === 'ios' ? weight : undefined}
+      style={style}
+    />
+  );
 }

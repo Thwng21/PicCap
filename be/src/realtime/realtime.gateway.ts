@@ -11,7 +11,8 @@ const PING_MS = 25_000;
 
 /**
  * `ws://<host>/ws?token=<access token>` (or an `Authorization: Bearer` header).
- * Clients only listen: the server pushes new moments, reactions and messages.
+ * The server pushes new moments, reactions and messages; clients send up only
+ * video-call signalling (see CallsService).
  */
 @WebSocketGateway({ path: '/ws' })
 export class RealtimeGateway implements OnGatewayConnection, OnModuleDestroy {
@@ -44,6 +45,14 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleDestroy {
       if (!user) return client.close(4401, 'invalid token');
 
       this.realtime.add(user.id, client);
+      // Only small control messages (video-call signalling) come up the socket.
+      client.on('message', (data, isBinary) => {
+        if (isBinary) return;
+        const raw = Buffer.isBuffer(data)
+          ? data.toString('utf8')
+          : String(data);
+        if (raw.length <= 64_000) this.realtime.received(user.id, client, raw);
+      });
       const ping = setInterval(() => client.ping(), PING_MS);
       this.pings.add(ping);
       client.on('close', () => {

@@ -70,7 +70,7 @@ export default function NewGroupScreen() {
               placeholder={suggested || 'Tên nhóm'}
               value={name}
               onChangeText={setName}
-              maxLength={40}
+              maxLength={250}
               autoCapitalize="sentences"
             />
           </View>

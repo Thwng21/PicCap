@@ -1,10 +1,11 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import '@/lib/web-shims';
+import { AppIntro } from '@/components/app-intro';
 import { ThemeBackdrop } from '@/components/theme-backdrop';
 import { Colors, subscribeTheme, themeVersion } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
@@ -30,6 +31,18 @@ function RootStack() {
       </Stack.Protected>
     </Stack>
   );
+}
+
+/**
+ * The opening animation, over the first screen once sign-in state is known. Outside the
+ * screens (which a theme change draws again), so it plays once per start of the app.
+ */
+function Intro() {
+  const { ready } = useAuth();
+  const [done, setDone] = useState(false);
+  const finish = useCallback(() => setDone(true), []);
+  if (!ready || done) return null;
+  return <AppIntro onDone={finish} />;
 }
 
 /** Navigation's colours (every screen's card) and the root's, for this theme version. */
@@ -58,6 +71,7 @@ export default function RootLayout() {
         <AuthProvider>
           <StatusBar style="light" />
           <RootStack key={`screens-${version}`} />
+          <Intro />
         </AuthProvider>
       </ThemeProvider>
     </GestureHandlerRootView>

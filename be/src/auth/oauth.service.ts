@@ -1,4 +1,9 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
@@ -25,6 +30,12 @@ interface Pending {
   /** The app's deep link to come back to, e.g. exp://192.168.1.10:8081/--/oauth. */
   appRedirect: string;
   verifier: string;
+  /**
+   * SHA-256 (base64url) of a secret only the app that started this login holds. The
+   * one-time code is only traded for a token with that secret, so a code that reaches
+   * someone else (a crafted redirect to another Expo address) is useless to them.
+   */
+  appChallenge: string;
   expires: number;
 }
 
@@ -53,7 +64,7 @@ export class OAuthService {
   private readonly pending = new Map<string, Pending>();
   private readonly codes = new Map<
     string,
-    { userId: string; isNew: boolean; expires: number }
+    { userId: string; isNew: boolean; appChallenge: string; expires: number }
   >();
 
   constructor(
@@ -110,7 +121,7 @@ export class OAuthService {
   }
 
   /** The provider's sign-in page for a new login. */
-  start(provider: Provider, appRedirect: string) {
+  start(provider: Provider, appRedirect: string, appChallenge: string) {
     const creds = this.credentials(provider);
     if (!creds)
       throw new OAuthError(
@@ -123,6 +134,7 @@ export class OAuthService {
       provider,
       appRedirect,
       verifier,
+      appChallenge,
       expires: Date.now() + LOGIN_TTL,
     });
 
@@ -159,16 +171,26 @@ export class OAuthService {
     this.codes.set(once, {
       userId: user.id,
       isNew,
+      appChallenge: login.appChallenge,
       expires: Date.now() + CODE_TTL,
     });
     return once;
   }
 
-  /** The app trades its one-time code for the user (it then issues a token). */
-  async redeem(code: string) {
+  /**
+   * The app trades its one-time code, with the secret behind the challenge it started
+   * with, for the user (it then issues a token).
+   */
+  async redeem(code: string, appVerifier: string) {
     const entry = this.codes.get(code);
     this.codes.delete(code);
     if (!entry || entry.expires < Date.now()) return null;
+    const sent = Buffer.from(
+      b64url(createHash('sha256').update(appVerifier).digest()),
+    );
+    const expected = Buffer.from(entry.appChallenge);
+    if (sent.length !== expected.length || !timingSafeEqual(sent, expected))
+      return null;
     const user = await this.users.findById(entry.userId);
     return user ? { user, isNew: entry.isNew } : null;
   }

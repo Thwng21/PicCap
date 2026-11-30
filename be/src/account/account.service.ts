@@ -7,7 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { PasswordHasher } from '@nestjs/authentication';
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { groupMembers, groups, messages, moments } from '../db/schema.js';
 import { FriendsService } from '../friends/friends.service.js';
@@ -235,10 +235,13 @@ export class AccountService {
         .from(moments)
         .where(eq(moments.authorId, userId)),
       this.db
-        .select({ url: messages.audioUrl })
+        .select({ audio: messages.audioUrl, media: messages.mediaUrl })
         .from(messages)
         .where(
-          and(eq(messages.senderId, userId), isNotNull(messages.audioUrl)),
+          and(
+            eq(messages.senderId, userId),
+            or(isNotNull(messages.audioUrl), isNotNull(messages.mediaUrl)),
+          ),
         ),
       this.users.findById(userId),
     ]);
@@ -246,7 +249,7 @@ export class AccountService {
     await Promise.all(
       [
         ...mine.map((m) => m.url),
-        ...voices.map((v) => v.url),
+        ...voices.flatMap((v) => [v.audio, v.media]),
         me?.avatarUrl,
       ].map((u) => this.storage.remove(u)),
     );

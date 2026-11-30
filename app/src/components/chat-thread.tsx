@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -16,6 +17,8 @@ import {
 import Animated, { FadeIn, useAnimatedStyle } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChatMedia, MEDIA_LABELS } from '@/components/chat-media';
+import { SeenBy, TypingBubble } from '@/components/chat-presence';
 import { Icon } from '@/components/icon';
 import { MediaViewer, type ViewerMedia } from '@/components/media-viewer';
 import { VoiceBubble, VoiceThumb, Waveform } from '@/components/voice-player';
@@ -24,8 +27,9 @@ import { AppText, Avatar, GroupAvatar, IconButton } from '@/components/ui';
 import { Colors, Radius, Spacing, screenColumn } from '@/constants/theme';
 import { api, mediaUrl, type VoiceClip } from '@/lib/api';
 import { useMe } from '@/lib/auth';
+import { toChatJpeg } from '@/lib/image';
 import { useKeyboardHeight } from '@/lib/keyboard';
-import { useRealtime } from '@/lib/realtime';
+import { useRealtime, useRealtimeSend } from '@/lib/realtime';
 import { timeAgo } from '@/lib/time';
 import { useUnread } from '@/lib/unread';
 import type { ChatTarget, Group, Message, MessageReaction, User } from '@/lib/types';
@@ -57,6 +61,12 @@ export function ChatThread({ target }: { target: ChatTarget }) {
   /** The first page has come in (until then, the loading animation). */
   const [loaded, setLoaded] = useState(false);
   const [text, setText] = useState('');
+  /** Group members' read positions heard live (the group's own come with it). */
+  const [liveReads, setLiveReads] = useState<Record<string, string>>({});
+  /** Who is typing here now, and until when (it clears itself if they go quiet). */
+  const [typers, setTypers] = useState<Record<string, number>>({});
+  const sendUp = useRealtimeSend();
+  const typingSentAt = useRef(0);
   /** The message being answered: quoted above the composer until sent. */
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   /** The message held down: its reaction bar and actions are open. */
@@ -78,6 +88,23 @@ export function ChatThread({ target }: { target: ChatTarget }) {
   /** The photo or video opened full screen from a reply. */
   const [viewing, setViewing] = useState<ViewerMedia | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [calling, setCalling] = useState(false);
+
+  /** Rings the friend (or the whole group) and opens the call screen. */
+  async function startCall() {
+    setCalling(true);
+    try {
+      const { id, pageUrl } = await api.startCall(target);
+      router.push({
+        pathname: '/call/[id]',
+        params: { id, pageUrl, title: (isGroup ? group?.name : friend?.displayName) ?? '' },
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCalling(false);
+    }
+  }
   /** The voice-message bar is open (it replaces the text box while recording). */
   const [recordingVoice, setRecordingVoice] = useState(false);
   const voice = useVoiceRecorder();
@@ -171,10 +198,38 @@ export function ChatThread({ target }: { target: ChatTarget }) {
           }
           return [m, ...l];
         });
-        if (m.senderId !== me.id) markReadSoon();
+        if (m.senderId !== me.id) {
+          markReadSoon();
+          // Their message is here: they've stopped typing it.
+          setTypers((t) => {
+            if (!(m.senderId in t)) return t;
+            const next = { ...t };
+            delete next[m.senderId];
+            return next;
+          });
+        }
+        break;
+      }
+      case 'typing': {
+        const here = event.chat.kind === targetKind && event.chat.id === targetId;
+        if (!here || event.userId === me.id) break;
+        setTypers((t) => {
+          const next = { ...t };
+          if (event.typing) next[event.userId] = Date.now() + 6000;
+          else delete next[event.userId];
+          return next;
+        });
         break;
       }
       case 'chat.read':
+        // A member read the group up to now: their "seen" avatar moves down.
+        if (
+          isGroup &&
+          event.chat.kind === 'group' &&
+          event.chat.id === targetId &&
+          event.by !== me.id
+        )
+          setLiveReads((r) => ({ ...r, [event.by]: event.at }));
         // The friend opened this chat: my messages so far are seen.
         if (!isGroup && event.chat.kind === 'dm' && event.by === targetId)
           setMessages((l) =>
@@ -281,7 +336,13 @@ export function ChatThread({ target }: { target: ChatTarget }) {
   /** Asks first; then it's gone for everyone (put back if the server says no). */
   function confirmDelete(message: Message) {
     setActive(null);
-    const what = message.audioUrl ? 'tin nhắn thoại' : 'tin nhắn';
+    const what = message.audioUrl
+      ? 'tin nhắn thoại'
+      : message.mediaUrl
+        ? message.mediaType === 'video'
+          ? 'video'
+          : 'ảnh'
+        : 'tin nhắn';
     const go = () => void removeMessage(message);
     if (Platform.OS === 'web') {
       if (window.confirm(`Xoá ${what} này với mọi người?`)) go();
@@ -311,7 +372,79 @@ export function ChatThread({ target }: { target: ChatTarget }) {
     queue(VOICE_BODY, clip);
   }
 
-  function queue(body: string, voice?: VoiceClip) {
+  /** A photo or video picked to send: shown at once from the phone, uploaded behind. */
+  type PickedMedia = {
+    uri: string;
+    kind: 'photo' | 'video';
+    aspect: number;
+    durationMs?: number;
+  };
+
+  /**
+   * Photos and videos from the library (up to 10 at once) or straight from the camera.
+   * Text in the box goes with the first one as its caption.
+   */
+  async function pickMedia(from: 'library' | 'camera') {
+    setError(null);
+    const options: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['images', 'videos'],
+      quality: 1,
+      videoMaxDuration: 180,
+    };
+    let result: ImagePicker.ImagePickerResult;
+    if (from === 'camera') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return setError('Cần quyền camera: bật trong Cài đặt › PicCap');
+      result = await ImagePicker.launchCameraAsync(options);
+    } else {
+      result = await ImagePicker.launchImageLibraryAsync({
+        ...options,
+        allowsMultipleSelection: true,
+        selectionLimit: 10,
+        orderedSelection: true,
+      });
+    }
+    if (result.canceled || !result.assets.length) return;
+    let caption = text.trim();
+    for (const asset of result.assets) {
+      const kind = asset.type === 'video' ? 'video' : 'photo';
+      const aspect = asset.width && asset.height ? asset.height / asset.width : 1;
+      try {
+        const uri =
+          kind === 'photo' ? await toChatJpeg(asset.uri, asset.width, asset.height) : asset.uri;
+        queue(caption || (kind === 'video' ? '🎬 Video' : '📷 Ảnh'), undefined, {
+          uri,
+          kind,
+          aspect,
+          durationMs: asset.duration ?? undefined,
+        });
+        caption = '';
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    }
+  }
+
+  /** "Đang nhập…" for the others: sent every few seconds while typing, and once when done. */
+  function onType(value: string) {
+    setText(value);
+    const now = Date.now();
+    if (value.trim()) {
+      if (now - typingSentAt.current > 2500) {
+        typingSentAt.current = now;
+        sendUp({ type: 'typing', chat: { kind: targetKind, id: targetId }, typing: true });
+      }
+    } else stopTyping();
+  }
+
+  function stopTyping() {
+    if (!typingSentAt.current) return;
+    typingSentAt.current = 0;
+    sendUp({ type: 'typing', chat: { kind: targetKind, id: targetId }, typing: false });
+  }
+
+  function queue(body: string, voice?: VoiceClip, media?: PickedMedia) {
+    stopTyping();
     const answering = replyTo;
     setText('');
     setReplyTo(null);
@@ -325,6 +458,10 @@ export function ChatThread({ target }: { target: ChatTarget }) {
       audioUrl: voice?.uri ?? null,
       durationMs: voice?.durationMs ?? null,
       waveform: voice?.waveform ?? null,
+      mediaUrl: media?.uri ?? null,
+      mediaType: media?.kind ?? null,
+      mediaAspect: media?.aspect ?? null,
+      ...(media?.durationMs !== undefined && { durationMs: media.durationMs }),
       readAt: null,
       createdAt: new Date().toISOString(),
       sender: {
@@ -352,17 +489,26 @@ export function ChatThread({ target }: { target: ChatTarget }) {
 
   async function deliver(temp: Message) {
     try {
-      const m = temp.audioUrl
-        ? await api.sendVoiceMessage(
-            target,
-            {
-              uri: temp.audioUrl,
-              durationMs: temp.durationMs ?? 0,
-              waveform: temp.waveform ?? [],
-            },
-            temp.replyTo?.id,
-          )
-        : await api.sendMessage(target, temp.body, { replyToId: temp.replyTo?.id });
+      const m = temp.mediaUrl
+        ? await api.sendMediaMessage(target, {
+            uri: temp.mediaUrl,
+            kind: temp.mediaType === 'video' ? 'video' : 'photo',
+            aspect: temp.mediaAspect,
+            durationMs: temp.durationMs,
+            caption: MEDIA_LABELS.has(temp.body) ? undefined : temp.body,
+            replyToId: temp.replyTo?.id,
+          })
+        : temp.audioUrl
+          ? await api.sendVoiceMessage(
+              target,
+              {
+                uri: temp.audioUrl,
+                durationMs: temp.durationMs ?? 0,
+                waveform: temp.waveform ?? [],
+              },
+              temp.replyTo?.id,
+            )
+          : await api.sendMessage(target, temp.body, { replyToId: temp.replyTo?.id });
       setMessages((l) =>
         l.some((x) => x.id === m.id)
           ? l.filter((x) => x.id !== temp.id)
@@ -406,6 +552,7 @@ export function ChatThread({ target }: { target: ChatTarget }) {
     setActiveEditable(
       message.senderId === me.id &&
         !message.audioUrl &&
+        !message.mediaUrl &&
         Date.now() - new Date(message.createdAt).getTime() < EDIT_WINDOW_MS,
     );
     setActive(message);
@@ -425,11 +572,53 @@ export function ChatThread({ target }: { target: ChatTarget }) {
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 1200);
   }
 
-  /** In a DM: my newest message the friend has read, where "Đã xem" shows. */
-  const seenId = messages.find((m) => m.senderId === me.id && !m.status && m.readAt)?.id;
-  // ...unless something newer of mine is still unread.
+  /**
+   * Who has read up to which message: each reader's small avatar goes under the newest
+   * message they've seen (anything they sent themselves counts as seen by them).
+   */
+  const readers: { user: User; upTo: number }[] = [];
+  const addReader = (user: User, readAt: string | null | undefined) => {
+    const own = messages.find((m) => m.senderId === user.id);
+    const upTo = Math.max(readAt ? Date.parse(readAt) : 0, own ? Date.parse(own.createdAt) : 0);
+    if (upTo) readers.push({ user, upTo });
+  };
+  if (isGroup && group) {
+    for (const m of group.members)
+      if (m.id !== me.id) addReader(m, liveReads[m.id] ?? m.lastReadAt);
+  } else if (friend) {
+    // A direct chat: the latest of my messages they've read.
+    addReader(friend, messages.find((m) => m.senderId === me.id && m.readAt)?.readAt);
+  }
+  const seenBy = new Map<string, User[]>();
+  for (const r of readers) {
+    const at = messages.find((m) => !m.status && Date.parse(m.createdAt) <= r.upTo);
+    // Not under their own message when it's the newest thing in the chat.
+    if (!at || (at.senderId === r.user.id && at === messages[0])) continue;
+    seenBy.set(at.id, [...(seenBy.get(at.id) ?? []), r.user]);
+  }
+  /** My newest message: "Đã gửi", or "Đã xem" once someone has read it. */
   const newestMine = messages.find((m) => m.senderId === me.id);
-  const showSeen = newestMine && !newestMine.status && newestMine.readAt ? seenId : undefined;
+  const newestMineSeen =
+    !!newestMine && readers.some((r) => r.upTo >= Date.parse(newestMine.createdAt));
+
+  // Typists drop out a few seconds after their last "typing" (in case "stopped" got lost).
+  const typingIds = Object.keys(typers);
+  useEffect(() => {
+    if (!typingIds.length) return;
+    const t = setInterval(() => {
+      const now = Date.now();
+      setTypers((cur) => {
+        const left = Object.fromEntries(Object.entries(cur).filter(([, until]) => until > now));
+        return Object.keys(left).length === Object.keys(cur).length ? cur : left;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [typingIds.length]);
+  const typing: User[] = typingIds
+    .map((id) =>
+      isGroup ? group?.members.find((m) => m.id === id) : friend?.id === id ? friend : undefined,
+    )
+    .filter((u): u is NonNullable<typeof u> => !!u);
 
   const nameOf = (id: string) =>
     id === me.id
@@ -454,13 +643,28 @@ export function ChatThread({ target }: { target: ChatTarget }) {
             <AppText variant="heading" numberOfLines={1}>
               {(isGroup ? group?.name : friend?.displayName) ?? ''}
             </AppText>
-            {isGroup && group && (
-              <AppText variant="muted" style={{ fontSize: 12 }} numberOfLines={1}>
-                {group.members.length} thành viên · chạm để xem
+            {typing.length > 0 ? (
+              <AppText style={styles.typingNote} numberOfLines={1}>
+                {isGroup
+                  ? `${typing.map((u) => u.displayName.split(' ').slice(-1)[0]).join(', ')} đang nhập…`
+                  : 'đang nhập…'}
               </AppText>
+            ) : (
+              isGroup &&
+              group && (
+                <AppText variant="muted" style={{ fontSize: 12 }} numberOfLines={1}>
+                  {group.members.length} thành viên · chạm để xem
+                </AppText>
+              )
             )}
           </View>
         </Pressable>
+        <IconButton
+          name="videoCall"
+          disabled={calling}
+          onPress={startCall}
+          accessibilityLabel={isGroup ? 'Gọi video nhóm' : 'Gọi video'}
+        />
         {isGroup && (
           <IconButton
             name="more"
@@ -481,6 +685,8 @@ export function ChatThread({ target }: { target: ChatTarget }) {
           onScrollToIndexFailed={(info) =>
             list.current?.scrollToOffset({ offset: info.averageItemLength * info.index })
           }
+          // Inverted: the header sits at the bottom, under the newest message.
+          ListHeaderComponent={<TypingBubble people={typing} />}
           ListEmptyComponent={
             !loaded ? (
               // The list is upside down: so is anything shown in it.
@@ -507,7 +713,14 @@ export function ChatThread({ target }: { target: ChatTarget }) {
                 meId={me.id}
                 showSender={isGroup && !mine && firstOfRun}
                 showAvatar={isGroup && !mine}
-                seen={!isGroup && item.id === showSeen}
+                delivery={
+                  mine && item.id === newestMine?.id && !item.status
+                    ? newestMineSeen
+                      ? 'seen'
+                      : 'sent'
+                    : undefined
+                }
+                seenBy={seenBy.get(item.id)}
                 onRetry={() => retry(item)}
                 highlighted={flash === item.id}
                 onOpenMoment={setViewing}
@@ -550,7 +763,15 @@ export function ChatThread({ target }: { target: ChatTarget }) {
             <IconButton name="close" size={18} onPress={() => setReplyTo(null)} />
           </View>
         )}
-        {recordingVoice ? (
+        {isGroup && group?.chatLocked && group.myRole !== 'admin' ? (
+          // Turned off by an admin or deputy: what was sent stays, nothing new goes in.
+          <View style={styles.lockedBar}>
+            <Icon name="lock" size={16} color={Colors.textSecondary} />
+            <AppText variant="muted" style={{ flex: 1, fontSize: 13 }}>
+              Quản trị viên đã tắt cuộc trò chuyện. Bạn vẫn xem được tin nhắn cũ.
+            </AppText>
+          </View>
+        ) : recordingVoice ? (
           <VoiceRecordBar
             rec={voice}
             onSend={sendVoice}
@@ -558,11 +779,32 @@ export function ChatThread({ target }: { target: ChatTarget }) {
           />
         ) : (
           <View style={styles.composer}>
+            {!editing && (
+              <View style={styles.mediaButtons}>
+                <Pressable
+                  onPress={() => void pickMedia('camera')}
+                  hitSlop={6}
+                  style={({ pressed }) => [styles.mediaButton, pressed && { opacity: 0.6 }]}
+                  accessibilityLabel="Chụp ảnh hoặc quay video để gửi">
+                  <Icon name="camera" size={22} color={Colors.accent} />
+                </Pressable>
+                <Pressable
+                  onPress={() => void pickMedia('library')}
+                  hitSlop={6}
+                  style={({ pressed }) => [styles.mediaButton, pressed && { opacity: 0.6 }]}
+                  accessibilityLabel="Gửi ảnh hoặc video từ thư viện">
+                  <Icon name="gallery" size={22} color={Colors.accent} />
+                </Pressable>
+              </View>
+            )}
             <TextInput
               ref={input}
               value={text}
-              onChangeText={setText}
-              placeholder={isGroup ? `Nhắn vào ${group?.name ?? 'nhóm'}…` : 'Nhắn tin…'}
+              onChangeText={onType}
+              onBlur={stopTyping}
+              // One line only: a long group name is cut short ("Nhắn vào Hội bạn thân lớ…"),
+              // or the multi-line box would grow to fit the placeholder.
+              placeholder={isGroup ? `Nhắn vào ${shorten(group?.name ?? 'nhóm', 16)}` : 'Nhắn tin…'}
               placeholderTextColor={Colors.textMuted}
               style={styles.input}
               multiline
@@ -674,6 +916,17 @@ function tally(reactions: MessageReaction[], meId: string) {
   return out;
 }
 
+/** At most `max` characters, with "…" when cut. */
+const shorten = (text: string, max: number) => {
+  const chars = [...text.trim()];
+  return chars.length > max
+    ? `${chars
+        .slice(0, max - 1)
+        .join('')
+        .trimEnd()}…`
+    : `${text.trim()}…`;
+};
+
 function Bubble({
   message,
   mine,
@@ -686,7 +939,8 @@ function Bubble({
   onReact,
   onJump,
   nameOf,
-  seen,
+  delivery,
+  seenBy,
   onRetry,
 }: {
   message: Message;
@@ -695,8 +949,10 @@ function Bubble({
   showSender: boolean;
   showAvatar: boolean;
   highlighted: boolean;
-  /** Shows "Đã xem" under it. */
-  seen?: boolean;
+  /** My newest message: "Đã gửi" or "Đã xem" under it. */
+  delivery?: 'sent' | 'seen';
+  /** Readers whose newest seen message this is: their avatars under it. */
+  seenBy?: User[];
   onRetry?: () => void;
   onOpenMoment: (media: ViewerMedia) => void;
   onHold: () => void;
@@ -764,28 +1020,56 @@ function Bubble({
             )}
           </Pressable>
         )}
-        <Pressable
-          onLongPress={onHold}
-          onPress={message.status === 'failed' ? onRetry : undefined}
-          delayLongPress={280}
-          style={({ pressed }) => [
-            styles.bubble,
-            mine ? styles.bubbleMine : styles.bubbleTheirs,
-            message.status === 'sending' && { opacity: 0.6 },
-            message.status === 'failed' && styles.bubbleFailed,
-            (pressed || highlighted) && styles.bubblePressed,
-          ]}>
-          {message.audioUrl ? (
-            <VoiceBubble
-              uri={message.audioUrl}
-              durationMs={message.durationMs ?? 0}
-              waveform={message.waveform}
-              mine={mine}
+        {message.mediaUrl && message.mediaType && (
+          <View
+            style={[
+              message.status === 'sending' && { opacity: 0.6 },
+              message.status === 'failed' && styles.bubbleFailed,
+              { borderRadius: 18 },
+            ]}>
+            <ChatMedia
+              uri={message.mediaUrl}
+              kind={message.mediaType}
+              aspect={message.mediaAspect}
+              durationMs={message.durationMs}
+              onHold={onHold}
+              onOpen={() =>
+                message.status === 'failed'
+                  ? onRetry?.()
+                  : onOpenMoment({
+                      uri: mediaUrl(message.mediaUrl)!,
+                      mediaType: message.mediaType!,
+                      caption: MEDIA_LABELS.has(message.body) ? null : message.body,
+                    })
+              }
             />
-          ) : (
-            <AppText style={{ color: '#fff' }}>{message.body}</AppText>
-          )}
-        </Pressable>
+          </View>
+        )}
+        {/* A photo or video without a caption has no text bubble. */}
+        {!(message.mediaUrl && MEDIA_LABELS.has(message.body)) && (
+          <Pressable
+            onLongPress={onHold}
+            onPress={message.status === 'failed' ? onRetry : undefined}
+            delayLongPress={280}
+            style={({ pressed }) => [
+              styles.bubble,
+              mine ? styles.bubbleMine : styles.bubbleTheirs,
+              message.status === 'sending' && { opacity: 0.6 },
+              message.status === 'failed' && styles.bubbleFailed,
+              (pressed || highlighted) && styles.bubblePressed,
+            ]}>
+            {message.audioUrl ? (
+              <VoiceBubble
+                uri={message.audioUrl}
+                durationMs={message.durationMs ?? 0}
+                waveform={message.waveform}
+                mine={mine}
+              />
+            ) : (
+              <AppText style={{ color: '#fff' }}>{message.body}</AppText>
+            )}
+          </Pressable>
+        )}
         {counts.length > 0 && (
           <Animated.View entering={FadeIn} style={[styles.reactions, mine && styles.reactionsMine]}>
             {counts.map((c) => (
@@ -808,9 +1092,12 @@ function Bubble({
           <AppText variant="muted" style={{ fontSize: 11 }}>
             {message.status === 'sending'
               ? 'Đang gửi…'
-              : `${timeAgo(message.createdAt)}${message.editedAt ? ' · đã sửa' : ''}${seen ? ' · Đã xem' : ''}`}
+              : `${timeAgo(message.createdAt)}${message.editedAt ? ' · đã sửa' : ''}${
+                  delivery === 'seen' ? ' · Đã xem' : delivery === 'sent' ? ' · Đã gửi' : ''
+                }`}
           </AppText>
         )}
+        {seenBy && <SeenBy people={seenBy} mine={mine} />}
       </View>
     </View>
   );
@@ -993,6 +1280,17 @@ const styles = themedStyles(() => ({
   },
   replyAccent: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: Colors.accent },
   replyLabel: { fontSize: 12, fontWeight: '700', color: Colors.accent },
+  lockedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    margin: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.three,
+    borderRadius: Radius.lg,
+    backgroundColor: Colors.surface,
+  },
+  typingNote: { fontSize: 12, color: Colors.accent, fontWeight: '600' },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -1000,6 +1298,8 @@ const styles = themedStyles(() => ({
     padding: Spacing.three,
     paddingTop: Spacing.two,
   },
+  mediaButtons: { flexDirection: 'row', height: 44, alignItems: 'center', gap: 2 },
+  mediaButton: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1,
     minHeight: 44,

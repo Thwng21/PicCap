@@ -1,0 +1,26 @@
+# PicCap
+
+> PicCap là ứng dụng mạng xã hội riêng tư của Việt Nam để chia sẻ khoảnh khắc với bạn thân: chụp ảnh, quay video, ghi âm hoặc chọn bài hát, rồi gửi ngay cho bạn bè được chọn hoặc cả nhóm. PicCap chạy trên iPhone, Android và trình duyệt web.
+
+PicCap (viết đúng: "PicCap") là ứng dụng chia sẻ ảnh và video giữa những người thân thiết, không có người lạ và không có lượt thích công khai.
+
+## Tính năng chính
+
+- Chụp ảnh, quay video, chụp liên tiếp; gửi cho tất cả bạn bè, một vài người hoặc nhiều nhóm cùng lúc.
+- Chú thích nhanh: vị trí, thời tiết, giờ, chuỗi ngày đăng, âm lịch, đếm ngược Tết, pha mặt trăng, ngày lễ.
+- Gắn nhạc vào khoảnh khắc; khoảnh khắc lời bài hát chạy theo nhạc; khoảnh khắc ghi âm.
+- Gần 100 sticker có ô tìm kiếm; photobooth với 19 bố cục và hơn 50 khung viền theo mùa, dịp lễ.
+- Nhắn tin riêng và nhóm: văn bản, ảnh, video, tin nhắn thoại, thả cảm xúc, trả lời.
+- Gọi video một-một và gọi video nhóm.
+- Dòng thời gian kỷ niệm theo ngày và tháng, lọc theo bạn bè hoặc nhóm.
+- Kết bạn bằng liên kết mời hoặc mã QR; chia sẻ lời mời qua Facebook, Messenger, Instagram, Zalo, Telegram.
+- Bảo mật: xác thực 2 lớp, đăng nhập bằng Google hoặc Facebook, đăng xuất khỏi thiết bị khác, xoá tài khoản ngay trong ứng dụng.
+- PicCap Up (gói nâng cấp): huy hiệu, viền vàng, nhóm tới 200 người, xem ai đã xem khoảnh khắc.
+
+## Thông tin
+
+- Tên: PicCap
+- Loại: Ứng dụng mạng xã hội riêng tư, chia sẻ ảnh và video
+- Nền tảng: iOS, Android, Web
+- Ngôn ngữ: Tiếng Việt
+- Giá: Miễn phí, có gói nâng cấp PicCap Up

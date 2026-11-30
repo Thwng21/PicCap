@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
@@ -16,7 +16,10 @@ import { UP_GOLD } from './up-badge';
 
 /** Seconds on screen before a moment counts as seen. */
 const VIEW_AFTER_MS = 1000;
-/** Already told the server in this session: not again. */
+/**
+ * Already told the server in this session, as `<userId>:<momentId>`: not again. Keyed by
+ * the signed-in user too, so another account on the same phone still counts its views.
+ */
 const reported = new Set<string>();
 
 /**
@@ -27,10 +30,11 @@ export function useRecordView(moment: Moment, active: boolean) {
   const meId = useAuth().user?.id;
   const mine = moment.author.id === meId;
   useEffect(() => {
-    if (!active || mine || !meId || reported.has(moment.id)) return;
+    const key = `${meId}:${moment.id}`;
+    if (!active || mine || !meId || reported.has(key)) return;
     const t = setTimeout(() => {
-      reported.add(moment.id);
-      api.recordView(moment.id).catch(() => reported.delete(moment.id));
+      reported.add(key);
+      api.recordView(moment.id).catch(() => reported.delete(key));
     }, VIEW_AFTER_MS);
     return () => clearTimeout(t);
   }, [active, mine, meId, moment.id]);
@@ -44,8 +48,7 @@ export function ViewersRow({ moment }: { moment: Moment }) {
   const me = useMe();
   const [viewers, setViewers] = useState<MomentViewer[] | null>(null);
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!me.up) return;
+  const load = useCallback(() => {
     let cancelled = false;
     api
       .momentViewers(moment.id)
@@ -54,15 +57,27 @@ export function ViewersRow({ moment }: { moment: Moment }) {
     return () => {
       cancelled = true;
     };
-  }, [me.up, moment.id]);
+  }, [moment.id]);
 
-  // Someone looks while I'm here: they join the front of the list.
+  useEffect(() => {
+    if (!me.up) return;
+    const cancel = load();
+    // Views that came in while the app was in the background (no socket then).
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && load());
+    return () => {
+      cancel();
+      sub.remove();
+    };
+  }, [me.up, load]);
+
+  // Someone looks while I'm here: they join the front of the list at once. Before the
+  // list has loaded, they start it; the fetch then brings in the rest.
   useRealtime((event) => {
     if (event.type !== 'moment.viewed' || event.momentId !== moment.id) return;
     setViewers((l) =>
-      l && !l.some((v) => v.user.id === event.viewer.user.id)
-        ? [{ ...event.viewer, emojis: [] }, ...l]
-        : l,
+      (l ?? []).some((v) => v.user.id === event.viewer.user.id)
+        ? l
+        : [{ ...event.viewer, emojis: [] }, ...(l ?? [])],
     );
   });
 

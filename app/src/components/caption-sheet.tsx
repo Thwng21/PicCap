@@ -6,10 +6,21 @@ import { Colors, Radius, Spacing } from '@/constants/theme';
 import {
   colorsCaption,
   dateCaption,
+  holidayCaption,
   locationCaption,
+  lunarCaption,
+  moodCaption,
+  moonCaption,
+  partOfDayCaption,
+  starSignCaption,
   streakCaption,
+  tetCaption,
   timeCaption,
+  voiceLengthCaption,
   weatherCaption,
+  weekendCaption,
+  yearProgressCaption,
+  zodiacYearCaption,
   type QuickCaption,
 } from '@/lib/quick-captions';
 import type { CaptionEffect, CaptionKind } from '@/lib/types';
@@ -25,6 +36,25 @@ const KINDS: { kind: CaptionKind | 'write'; icon: string; label: string }[] = [
   { kind: 'time', icon: '🕒', label: 'Giờ' },
   { kind: 'streak', icon: '🔥', label: 'Chuỗi ngày' },
   { kind: 'colors', icon: '🎨', label: 'Bảng màu' },
+];
+
+/** Ready-made captions worked out on the phone (no permission, instant). */
+const SPECIALS: {
+  id: string;
+  icon: string;
+  label: string;
+  make: (prev?: string) => QuickCaption;
+}[] = [
+  { id: 'tet', icon: '🧧', label: 'Đếm ngược Tết', make: () => tetCaption() },
+  { id: 'lunar', icon: '🏮', label: 'Âm lịch', make: () => lunarCaption() },
+  { id: 'year', icon: '🐴', label: 'Năm can chi', make: () => zodiacYearCaption() },
+  { id: 'moon', icon: '🌕', label: 'Mặt trăng', make: () => moonCaption() },
+  { id: 'part', icon: '🌅', label: 'Buổi trong ngày', make: () => partOfDayCaption() },
+  { id: 'weekend', icon: '🎉', label: 'Cuối tuần', make: () => weekendCaption() },
+  { id: 'progress', icon: '📊', label: 'Tiến độ năm', make: () => yearProgressCaption() },
+  { id: 'holiday', icon: '🎄', label: 'Ngày lễ tới', make: () => holidayCaption() },
+  { id: 'stars', icon: '♐', label: 'Cung hoàng đạo', make: () => starSignCaption() },
+  { id: 'mood', icon: '🎲', label: 'Tâm trạng', make: (prev) => moodCaption(prev) },
 ];
 
 const EFFECTS: { effect: CaptionEffect; label: string }[] = [
@@ -46,6 +76,7 @@ export function CaptionSheet({
   value,
   meId,
   palette,
+  voiceMs,
   onChange,
   onWrite,
   onClose,
@@ -55,6 +86,8 @@ export function CaptionSheet({
   meId: string;
   /** Loads the current photo's colours; null when there's no photo (video). */
   palette: (() => Promise<string[]>) | null;
+  /** Voice moments: the recording's length, for a "Tâm sự 0:42" caption. */
+  voiceMs?: number;
   onChange: (caption: QuickCaption | null) => void;
   /** "Tự viết": close and focus the text field on the photo. */
   onWrite: () => void;
@@ -63,6 +96,23 @@ export function CaptionSheet({
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState<CaptionKind | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Which special caption is showing (several share a kind). */
+  const [specialId, setSpecialId] = useState<string | null>(null);
+
+  const specials =
+    voiceMs !== undefined
+      ? [
+          { id: 'voice', icon: '🎙️', label: 'Độ dài', make: () => voiceLengthCaption(voiceMs) },
+          ...SPECIALS,
+        ]
+      : SPECIALS;
+
+  function pickSpecial(s: (typeof specials)[number]) {
+    setError(null);
+    setSpecialId(s.id);
+    const next = s.make(value?.text);
+    onChange({ ...next, style: { ...next.style, effect: value?.style.effect } });
+  }
 
   async function pick(kind: CaptionKind | 'write') {
     if (kind === 'write') return onWrite();
@@ -154,6 +204,33 @@ export function CaptionSheet({
         {error && <AppText style={{ color: Colors.danger }}>{error}</AppText>}
 
         <AppText variant="caption" style={{ color: Colors.textSecondary, marginTop: Spacing.two }}>
+          ĐẶC BIỆT
+        </AppText>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.specials}>
+          {specials.map((sp) => {
+            const active = value?.style.kind === 'special' && specialId === sp.id;
+            return (
+              <Pressable
+                key={sp.id}
+                onPress={() => pickSpecial(sp)}
+                style={({ pressed }) => [
+                  styles.special,
+                  active && styles.cardActive,
+                  pressed && { opacity: 0.75 },
+                ]}>
+                <AppText style={styles.cardIcon}>{sp.icon}</AppText>
+                <AppText variant="caption" numberOfLines={2} style={styles.specialLabel}>
+                  {sp.label}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <AppText variant="caption" style={{ color: Colors.textSecondary, marginTop: Spacing.two }}>
           HIỆU ỨNG
         </AppText>
         <ScrollView
@@ -232,6 +309,20 @@ const styles = themedStyles(() => ({
   cardActive: { borderColor: Colors.accent, backgroundColor: Colors.accentSoft },
   cardIcon: { fontSize: 22 },
   effects: { gap: Spacing.two, paddingVertical: Spacing.one },
+  specials: { gap: Spacing.two },
+  special: {
+    width: 84,
+    height: 80,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  specialLabel: { fontSize: 11, textAlign: 'center' },
   effect: {
     height: 36,
     paddingHorizontal: Spacing.three,

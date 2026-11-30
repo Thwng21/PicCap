@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
+import { Throttle } from '@nestjs/throttler';
 import { AccountService } from '../account/account.service.js';
 import { AuthTokens } from '../users/auth-tokens.js';
 import { z } from 'zod';
@@ -45,6 +46,8 @@ export class AuthController {
     private readonly account: AccountService,
   ) {}
 
+  // Against password and code guessing.
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('register')
   async register(
     @Body({ schema: registerSchema }) body: z.infer<typeof registerSchema>,
@@ -57,6 +60,8 @@ export class AuthController {
     return { accessToken, expiresIn, user };
   }
 
+  // Against password and code guessing.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
   async login(
@@ -78,6 +83,8 @@ export class AuthController {
   }
 
   /** The code from the authenticator app (or a recovery code) after a right password. */
+  // Against password and code guessing.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login/second-step')
   @HttpCode(200)
   async secondStep(

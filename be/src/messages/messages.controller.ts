@@ -12,7 +12,11 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
-import { MAX_AUDIO_BYTES, MAX_VOICE_MS } from '../common/uploads.js';
+import {
+  MAX_AUDIO_BYTES,
+  MAX_VIDEO_BYTES,
+  MAX_VOICE_MS,
+} from '../common/uploads.js';
 import { waveformField } from '../common/waveform.js';
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
@@ -44,6 +48,25 @@ const voiceSchema = z.object({
   durationMs: z.coerce.number().int().min(300).max(MAX_VOICE_MS),
   waveform: waveformField,
   replyToId: z.uuid().optional(),
+});
+
+/** Multipart text fields beside the "media" file (a photo or a video). */
+const mediaSchema = z.object({
+  caption: z.string().trim().max(1000).optional(),
+  replyToId: z.uuid().optional(),
+  /** Height / width. */
+  aspect: z.coerce.number().min(0.1).max(10).optional(),
+  /** Videos: their length. */
+  durationMs: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(10 * 60_000)
+    .optional(),
+});
+
+const mediaUpload = FileFieldsInterceptor([{ name: 'media', maxCount: 1 }], {
+  limits: { fileSize: MAX_VIDEO_BYTES },
 });
 
 const voiceUpload = FileFieldsInterceptor([{ name: 'audio', maxCount: 1 }], {
@@ -109,6 +132,40 @@ export class MessagesController {
       meId,
       { kind: 'group', groupId },
       files?.audio?.[0],
+      body,
+    );
+  }
+
+  /** A photo or video (with an optional caption) to a friend. */
+  @Post('conversations/:friendId/media')
+  @UseInterceptors(mediaUpload)
+  sendMedia(
+    @CurrentUser('id') meId: string,
+    @Param('friendId', { schema: uuid }) friendId: string,
+    @UploadedFiles() files: { media?: Express.Multer.File[] },
+    @Body({ schema: mediaSchema }) body: z.infer<typeof mediaSchema>,
+  ) {
+    return this.messages.sendMedia(
+      meId,
+      { kind: 'dm', friendId },
+      files?.media?.[0],
+      body,
+    );
+  }
+
+  /** A photo or video (with an optional caption) to a group. */
+  @Post('groups/:groupId/media')
+  @UseInterceptors(mediaUpload)
+  sendMediaToGroup(
+    @CurrentUser('id') meId: string,
+    @Param('groupId', { schema: uuid }) groupId: string,
+    @UploadedFiles() files: { media?: Express.Multer.File[] },
+    @Body({ schema: mediaSchema }) body: z.infer<typeof mediaSchema>,
+  ) {
+    return this.messages.sendMedia(
+      meId,
+      { kind: 'group', groupId },
+      files?.media?.[0],
       body,
     );
   }
