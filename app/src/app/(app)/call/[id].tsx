@@ -1,10 +1,10 @@
 import { useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
+import { framePageUrl, PageFrame } from '@/components/page-frame';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { api, getAuthToken } from '@/lib/api';
@@ -30,7 +30,7 @@ export default function CallScreen() {
     pageUrl?: string;
     title?: string;
   }>();
-  const [pageUrl, setPageUrl] = useState<string | null>(given ?? null);
+  const [pageUrl, setPageUrl] = useState<string | null>(given ? framePageUrl(given) : null);
   const [error, setError] = useState<string | null>(null);
   const [camera, askCamera] = useCameraPermissions();
   const [mic, askMic] = useMicrophonePermissions();
@@ -39,7 +39,7 @@ export default function CallScreen() {
     if (given) return;
     api
       .callConfig()
-      .then((c) => setPageUrl(c.pageUrl))
+      .then((c) => setPageUrl(framePageUrl(c.pageUrl)))
       .catch((e) => setError((e as Error).message));
   }, [given]);
 
@@ -52,9 +52,9 @@ export default function CallScreen() {
 
   const close = () => goBack('/messages');
 
-  function onMessage(e: WebViewMessageEvent) {
+  function onMessage(data: string) {
     try {
-      const msg = JSON.parse(e.nativeEvent.data) as { type: string };
+      const msg = JSON.parse(data) as { type: string };
       if (msg.type === 'ended') close();
     } catch {}
   }
@@ -107,19 +107,10 @@ export default function CallScreen() {
 
   return (
     <View style={styles.root}>
-      <WebView
-        source={{ uri: `${pageUrl}#${fragment}` }}
-        style={StyleSheet.absoluteFill}
-        originWhitelist={['https://*', 'http://*']}
-        javaScriptEnabled
-        allowsInlineMediaPlayback
-        mediaPlaybackRequiresUserAction={false}
-        mediaCapturePermissionGrantType="grant"
-        bounces={false}
-        scrollEnabled={false}
+      <PageFrame
+        uri={`${pageUrl}#${fragment}`}
         onMessage={onMessage}
-        onError={(e) => setError(e.nativeEvent.description || 'Không mở được cuộc gọi')}
-        onHttpError={(e) => setError(`Máy chủ trả lỗi ${e.nativeEvent.statusCode}`)}
+        onError={(message) => setError(message)}
       />
     </View>
   );

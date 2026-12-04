@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SheetBackdrop } from '@/components/sheet-backdrop';
 import { AppText, Avatar, Button, IconButton } from '@/components/ui';
 import { Colors, Spacing, screenColumn } from '@/constants/theme';
 import { api } from '@/lib/api';
@@ -59,6 +60,7 @@ export default function AddFriendScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SheetBackdrop />
       <View style={styles.header}>
         <AppText variant="title" style={{ fontSize: 22 }}>
           Kết bạn

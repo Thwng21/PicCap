@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SheetBackdrop } from '@/components/sheet-backdrop';
 import { FriendPicker } from '@/components/friend-picker';
 import { AppText, Button, Field, GroupAvatar, IconButton } from '@/components/ui';
 import { Colors, Radius, Spacing, screenColumn } from '@/constants/theme';
@@ -55,6 +56,7 @@ export default function NewGroupScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SheetBackdrop />
       <View style={styles.header}>
         <AppText variant="title" style={{ fontSize: 24 }}>
           Tạo nhóm
@@ -62,7 +64,11 @@ export default function NewGroupScreen() {
         <IconButton name="close" onPress={() => goBack('/friends')} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive">
         <View style={styles.identity}>
           <GroupAvatar emoji={emoji} size={72} />
           <View style={{ flex: 1 }}>

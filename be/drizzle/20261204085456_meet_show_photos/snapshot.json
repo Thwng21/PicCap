@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "79e7c2ee-4aab-4196-9028-d3e44176f361",
+  "prevIds": [
+    "4c44d429-c7d8-4723-8b3e-6ba7264ae81a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "meet_show_photos"
+      ],
+      "writes": [
+        "s|col|public.users.meet_show_photos",
+        "n|col|public.users.meet_show_photos",
+        "e|col|public.users.meet_show_photos"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "meet_show_photos",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

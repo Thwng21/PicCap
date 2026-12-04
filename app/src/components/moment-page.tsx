@@ -245,7 +245,7 @@ export function MomentPhoto({
         )}
         {moment.caption && (
           <View style={styles.captionWrap} pointerEvents="none">
-            <CaptionBadge text={moment.caption} style={moment.captionStyle} />
+            <CaptionBadge text={moment.caption} style={moment.captionStyle} animated={active} />
           </View>
         )}
         {moment.music && (

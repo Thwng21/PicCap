@@ -19,6 +19,7 @@ import { GroupsModule } from './groups/groups.module.js';
 import { MusicModule } from './music/music.module.js';
 import { AccountModule } from './account/account.module.js';
 import { CallsModule } from './calls/calls.module.js';
+import { MeetModule } from './meet/meet.module.js';
 import { RateLimitModule } from './common/rate-limit.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -84,6 +85,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     MusicModule,
     AccountModule,
     CallsModule,
+    MeetModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -136,6 +136,21 @@ async function appendImage(form: FormData, uri: string) {
   form.append('image', await imagePart(uri), 'photo.jpg');
 }
 
+/** The "Gặp gỡ" page, and the keywords to meet strangers by. */
+export interface MeetConfig {
+  pageUrl: string;
+  /** People on the meet page now. */
+  online: number;
+  presets: string[];
+  /** Keywords I made up. */
+  mine: string[];
+  maxOwn: number;
+  /** Strangers I meet may see my 3 latest photos (friends always may). */
+  showPhotos: boolean;
+  /** Made-up keywords in use now, the most used first. */
+  trending: { label: string; count: number }[];
+}
+
 export const api = {
   register: (body: { email: string; username: string; displayName: string; password: string }) =>
     request<AuthResult>('/auth/register', { method: 'POST', body: json(body) }),
@@ -209,6 +224,13 @@ export const api = {
     }),
   /** Where call pages open (for answering). */
   callConfig: () => request<{ pageUrl: string }>('/calls/config'),
+  /** Where the "Gặp gỡ" page opens, and how many people are on it now. */
+  meetConfig: () => request<MeetConfig>('/meet/config'),
+  setMeetSettings: (settings: { showPhotos: boolean }) =>
+    request<{ showPhotos: boolean }>('/meet/settings', { method: 'PUT', body: json(settings) }),
+  /** Replaces my own "Gặp gỡ" keywords (at most 2). */
+  setMeetKeywords: (keywords: string[]) =>
+    request<{ mine: string[] }>('/meet/keywords', { method: 'PUT', body: json({ keywords }) }),
   declineCall: (id: string) => request<void>(`/calls/${id}/decline`, { method: 'POST' }),
   /** My friend-invite link (a web page that opens the app on "add me"). */
   myInvite: () => request<{ url: string }>('/me/invite'),

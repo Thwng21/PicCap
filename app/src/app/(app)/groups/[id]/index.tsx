@@ -189,7 +189,11 @@ export default function GroupScreen() {
         <IconButton name={editing ? 'check' : 'edit'} onPress={editing ? saveEdit : startEdit} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive">
         <View style={styles.hero}>
           <GroupAvatar emoji={editing ? emoji : group.emoji} size={96} />
           {editing ? (
@@ -385,7 +389,10 @@ export default function GroupScreen() {
             </AppText>
             <IconButton name="close" onPress={() => setAdding(false)} />
           </View>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled">
             <FriendPicker
               friends={friends}
               selected={picked}

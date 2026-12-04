@@ -74,6 +74,9 @@ const ICONS = {
   link: { ios: 'link', android: 'link', web: 'link' },
   videoCall: { ios: 'video.fill', android: 'video_call', web: 'video_call' },
   phoneDown: { ios: 'phone.down.fill', android: 'call_end', web: 'call_end' },
+  meet: { ios: 'person.2.wave.2.fill', android: 'diversity_3', web: 'diversity_3' },
+  nearby: { ios: 'location.fill', android: 'near_me', web: 'near_me' },
+  globe: { ios: 'globe', android: 'public', web: 'public' },
 } as const satisfies Record<string, SymbolName>;
 
 export type IconName = keyof typeof ICONS;

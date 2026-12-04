@@ -128,7 +128,11 @@ export default function UpScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <SettingsHeader title="PicCap Up" />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive">
         <Animated.View entering={FadeInDown.duration(420)} style={styles.hero}>
           <LinearGradient
             colors={['#2A1F05', '#140F05', Colors.background]}

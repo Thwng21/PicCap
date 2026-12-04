@@ -7,11 +7,12 @@ import {
   Param,
   Post,
   Req,
+  Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Throttle } from '@nestjs/throttler';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { CALL_PAGE, CALL_PAGE_CSP } from './call-page.js';
 import { CallsService } from './calls.service.js';
@@ -74,7 +75,9 @@ export class CallsController {
   @Header('Referrer-Policy', 'no-referrer')
   @Header('Content-Security-Policy', CALL_PAGE_CSP)
   @Header('Permissions-Policy', 'camera=(self), microphone=(self)')
-  page() {
+  page(@Res({ passthrough: true }) res: Response) {
+    // helmet's SAMEORIGIN would block the web app's iframe (the CSP decides instead).
+    res.removeHeader('X-Frame-Options');
     return CALL_PAGE;
   }
 }

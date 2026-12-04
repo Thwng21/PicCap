@@ -155,6 +155,40 @@ export class UsersRepository {
     return row ?? null;
   }
 
+  /** "Gặp gỡ": the keywords they made up. */
+  async meetKeywords(id: string): Promise<string[]> {
+    const [row] = await this.db
+      .select({ k: users.meetKeywords })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    return row?.k ?? [];
+  }
+
+  /** "Gặp gỡ": whether strangers they meet may see their latest photos. */
+  async meetShowPhotos(id: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ v: users.meetShowPhotos })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    return row?.v ?? false;
+  }
+
+  async setMeetShowPhotos(id: string, value: boolean) {
+    await this.db
+      .update(users)
+      .set({ meetShowPhotos: value })
+      .where(eq(users.id, id));
+  }
+
+  async setMeetKeywords(id: string, keywords: string[]) {
+    await this.db
+      .update(users)
+      .set({ meetKeywords: keywords })
+      .where(eq(users.id, id));
+  }
+
   /** The user and the token version their tokens must carry (for every request). */
   async findForToken(id: string) {
     const [row] = await this.db

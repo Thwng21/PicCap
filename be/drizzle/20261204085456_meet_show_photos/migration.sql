@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "meet_show_photos" boolean DEFAULT false NOT NULL;

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -57,91 +59,99 @@ export function EmojiPicker({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View
-        style={[
-          styles.sheet,
-          { height: Math.min(height * 0.62, 560), paddingBottom: insets.bottom + Spacing.two },
-        ]}>
-        <View style={styles.handle} />
-        <View style={styles.header}>
-          <AppText variant="heading">Chọn cảm xúc</AppText>
-          <IconButton name="close" size={18} onPress={onClose} />
-        </View>
+      {/* The sheet rises with the keyboard, so what you type stays in sight. */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View
+          style={[
+            styles.sheet,
+            { height: Math.min(height * 0.62, 560), paddingBottom: insets.bottom + Spacing.two },
+          ]}>
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <AppText variant="heading">Chọn cảm xúc</AppText>
+            <IconButton name="close" size={18} onPress={onClose} />
+          </View>
 
-        <Pressable style={styles.typeRow} onPress={() => input.current?.focus()}>
-          <TextInput
-            ref={input}
-            value={typed}
-            onChangeText={(v) => {
-              const e = firstEmoji(v);
-              if (e) pick(e);
-              else setTyped('');
-            }}
-            placeholder="Hoặc gõ emoji bất kỳ từ bàn phím 🙂"
-            placeholderTextColor={Colors.textMuted}
-            style={styles.typeInput}
-          />
-        </Pressable>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ flexGrow: 0 }}
-          contentContainerStyle={styles.tabs}>
-          {groups.map((g, i) => (
-            <Pressable
-              key={g.title}
-              accessibilityLabel={g.title}
-              onPress={() => {
-                setTab(i);
-                scroll.current?.scrollTo({ y: offsets.current[i] ?? 0, animated: true });
+          <Pressable style={styles.typeRow} onPress={() => input.current?.focus()}>
+            <TextInput
+              ref={input}
+              value={typed}
+              onChangeText={(v) => {
+                const e = firstEmoji(v);
+                if (e) pick(e);
+                else setTyped('');
               }}
-              style={[styles.tab, tab === i && styles.tabActive]}>
-              <Text style={{ fontSize: 20 }}>{g.icon}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+              placeholder="Hoặc gõ emoji bất kỳ từ bàn phím 🙂"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.typeInput}
+            />
+          </Pressable>
 
-        <ScrollView
-          ref={scroll}
-          contentContainerStyle={{ paddingHorizontal: Spacing.three, paddingBottom: Spacing.four }}
-          onScroll={(e) => {
-            const y = e.nativeEvent.contentOffset.y + 8;
-            let i = 0;
-            offsets.current.forEach((o, j) => {
-              if (y >= o) i = j;
-            });
-            if (i !== tab) setTab(i);
-          }}
-          scrollEventThrottle={64}>
-          {groups.map((g, i) => (
-            <View
-              key={g.title}
-              onLayout={(e) => {
-                offsets.current[i] = e.nativeEvent.layout.y;
-              }}>
-              <AppText variant="caption" style={styles.groupTitle}>
-                {g.title}
-              </AppText>
-              <View style={styles.grid}>
-                {g.emojis.map((emoji) => (
-                  <Pressable
-                    key={emoji}
-                    onPress={() => pick(emoji)}
-                    style={({ pressed }) => [
-                      { width: cell, height: cell },
-                      styles.cell,
-                      pressed && styles.cellPressed,
-                    ]}>
-                    <Text style={{ fontSize: cell * 0.62 }}>{emoji}</Text>
-                  </Pressable>
-                ))}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={styles.tabs}>
+            {groups.map((g, i) => (
+              <Pressable
+                key={g.title}
+                accessibilityLabel={g.title}
+                onPress={() => {
+                  setTab(i);
+                  scroll.current?.scrollTo({ y: offsets.current[i] ?? 0, animated: true });
+                }}
+                style={[styles.tab, tab === i && styles.tabActive]}>
+                <Text style={{ fontSize: 20 }}>{g.icon}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          <ScrollView
+            ref={scroll}
+            contentContainerStyle={{
+              paddingHorizontal: Spacing.three,
+              paddingBottom: Spacing.four,
+            }}
+            onScroll={(e) => {
+              const y = e.nativeEvent.contentOffset.y + 8;
+              let i = 0;
+              offsets.current.forEach((o, j) => {
+                if (y >= o) i = j;
+              });
+              if (i !== tab) setTab(i);
+            }}
+            scrollEventThrottle={64}>
+            {groups.map((g, i) => (
+              <View
+                key={g.title}
+                onLayout={(e) => {
+                  offsets.current[i] = e.nativeEvent.layout.y;
+                }}>
+                <AppText variant="caption" style={styles.groupTitle}>
+                  {g.title}
+                </AppText>
+                <View style={styles.grid}>
+                  {g.emojis.map((emoji) => (
+                    <Pressable
+                      key={emoji}
+                      onPress={() => pick(emoji)}
+                      style={({ pressed }) => [
+                        { width: cell, height: cell },
+                        styles.cell,
+                        pressed && styles.cellPressed,
+                      ]}>
+                      <Text style={{ fontSize: cell * 0.62 }}>{emoji}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-            </View>
-          ))}
-        </ScrollView>
-      </View>
+            ))}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -149,6 +159,8 @@ export function EmojiPicker({
 const styles = themedStyles(() => ({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
+    // Shrinks rather than slide off the top when the keyboard is up.
+    flexShrink: 1,
     backgroundColor: Colors.surface,
     borderTopLeftRadius: Radius.lg,
     borderTopRightRadius: Radius.lg,

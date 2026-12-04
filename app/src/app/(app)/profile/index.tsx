@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -128,7 +129,11 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <SettingsHeader title="Hồ sơ" close fallback="/" />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive">
         {/* Who you are. */}
         <Animated.View entering={enter(0)} style={styles.hero}>
           <LinearGradient
@@ -366,44 +371,49 @@ function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onClose: (
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <SafeAreaView edges={['bottom']} style={styles.sheet}>
-        <View style={styles.sheetHeader}>
-          <AppText variant="heading">Xoá tài khoản?</AppText>
-          <IconButton name="close" size={18} onPress={onClose} />
-        </View>
-        <AppText variant="muted" style={{ lineHeight: 20 }}>
-          Toàn bộ khoảnh khắc, tin nhắn, bạn bè và nhóm bạn tạo sẽ bị xoá vĩnh viễn, không khôi phục
-          được.
-        </AppText>
-        {me.hasPassword !== false && (
-          <AuthField
-            label="Mật khẩu"
-            icon="lock"
-            secure
-            value={password}
-            onChangeText={setPassword}
+      {/* The sheet rises with the keyboard, so what you type stays in sight. */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <SafeAreaView edges={['bottom']} style={styles.sheet}>
+          <View style={styles.sheetHeader}>
+            <AppText variant="heading">Xoá tài khoản?</AppText>
+            <IconButton name="close" size={18} onPress={onClose} />
+          </View>
+          <AppText variant="muted" style={{ lineHeight: 20 }}>
+            Toàn bộ khoảnh khắc, tin nhắn, bạn bè và nhóm bạn tạo sẽ bị xoá vĩnh viễn, không khôi
+            phục được.
+          </AppText>
+          {me.hasPassword !== false && (
+            <AuthField
+              label="Mật khẩu"
+              icon="lock"
+              secure
+              value={password}
+              onChangeText={setPassword}
+            />
+          )}
+          {me.twoFactor && (
+            <AuthField
+              label="Mã xác thực 2 lớp"
+              icon="shield"
+              value={code}
+              onChangeText={(v) => setCode(v.trim())}
+              keyboardType="number-pad"
+            />
+          )}
+          {error && <AppText style={{ color: Colors.danger }}>{error}</AppText>}
+          <Button
+            title="Xoá vĩnh viễn"
+            variant="danger"
+            icon="trash"
+            loading={busy}
+            disabled={!ready}
+            onPress={remove}
           />
-        )}
-        {me.twoFactor && (
-          <AuthField
-            label="Mã xác thực 2 lớp"
-            icon="shield"
-            value={code}
-            onChangeText={(v) => setCode(v.trim())}
-            keyboardType="number-pad"
-          />
-        )}
-        {error && <AppText style={{ color: Colors.danger }}>{error}</AppText>}
-        <Button
-          title="Xoá vĩnh viễn"
-          variant="danger"
-          icon="trash"
-          loading={busy}
-          disabled={!ready}
-          onPress={remove}
-        />
-      </SafeAreaView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

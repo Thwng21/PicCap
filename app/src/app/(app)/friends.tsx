@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SheetBackdrop } from '@/components/sheet-backdrop';
 import { Icon } from '@/components/icon';
 import { AppText, Avatar, Button, Field, GroupAvatar, IconButton, Row } from '@/components/ui';
 import { Colors, Radius, Spacing, screenColumn } from '@/constants/theme';
@@ -149,6 +150,7 @@ export default function FriendsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SheetBackdrop />
       <View style={styles.header}>
         <AppText variant="title" style={{ fontSize: 24 }}>
           Bạn bè
@@ -156,7 +158,11 @@ export default function FriendsScreen() {
         <IconButton name="close" onPress={() => goBack('/')} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive">
         <Pressable
           style={styles.invite}
           onPress={() =>

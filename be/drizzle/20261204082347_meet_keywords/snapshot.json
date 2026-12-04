@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4c44d429-c7d8-4723-8b3e-6ba7264ae81a",
+  "prevIds": [
+    "b2e735f1-0951-4b41-8518-be26ca857c7d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "meet_keywords"
+      ],
+      "writes": [
+        "s|col|public.users.meet_keywords",
+        "n|col|public.users.meet_keywords",
+        "e|col|public.users.meet_keywords"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "meet_keywords",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

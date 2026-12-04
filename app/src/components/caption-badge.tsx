@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -24,17 +25,23 @@ export function CaptionBadge({
   text,
   style,
   containerStyle,
+  animated = true,
 }: {
   text: string;
   style: CaptionStyle | null | undefined;
   containerStyle?: StyleProp<ViewStyle>;
+  /** False while off screen: the effect holds still (no timers, no frames). */
+  animated?: boolean;
 }) {
   const effect = style?.effect ?? 'none';
   const t = useSharedValue(0);
 
   useEffect(() => {
     // Rainbow and typewriter run on JS timers; the others animate numbers on the UI thread.
-    if (effect === 'none' || effect === 'typewriter' || effect === 'rainbow') return;
+    if (!animated || effect === 'none' || effect === 'typewriter' || effect === 'rainbow') {
+      cancelAnimation(t);
+      return;
+    }
     const duration = effect === 'wave' ? 1400 : 900;
     t.set(0);
     t.set(
@@ -48,7 +55,7 @@ export function CaptionBadge({
             -1,
           ),
     );
-  }, [effect, t]);
+  }, [effect, t, animated]);
 
   const pillStyle = useAnimatedStyle(() => {
     if (effect === 'bounce') {
@@ -80,9 +87,9 @@ export function CaptionBadge({
       ) : effect === 'wave' ? (
         <WaveText text={text} t={t} />
       ) : effect === 'typewriter' ? (
-        <TypewriterText text={text} />
+        <TypewriterText text={text} animated={animated} />
       ) : effect === 'rainbow' ? (
-        <RainbowText text={text} />
+        <RainbowText text={text} animated={animated} />
       ) : (
         <Text style={styles.text} numberOfLines={2}>
           {text}
@@ -114,12 +121,13 @@ function WaveChar({ ch, index, t }: { ch: string; index: number; t: SharedValue<
  * Each letter a colour of the rainbow, the colours flowing along the text. Driven by a
  * JS timer with plain styles: no animated text colour, which crashes on iOS.
  */
-function RainbowText({ text }: { text: string }) {
+function RainbowText({ text, animated }: { text: string; animated: boolean }) {
   const [offset, setOffset] = useState(0);
   useEffect(() => {
+    if (!animated) return;
     const t = setInterval(() => setOffset((o) => (o + 1) % RAINBOW.length), 140);
     return () => clearInterval(t);
-  }, []);
+  }, [animated]);
   return (
     <Text style={styles.text} numberOfLines={2}>
       {Array.from(text).map((ch, i) => (
@@ -132,14 +140,17 @@ function RainbowText({ text }: { text: string }) {
 }
 
 /** Types itself out, holds, then starts again. */
-function TypewriterText({ text }: { text: string }) {
+function TypewriterText({ text, animated }: { text: string; animated: boolean }) {
   const chars = Array.from(text);
-  const [shown, setShown] = useState(0);
+  const [step, setShown] = useState(0);
+  // Still: the whole text.
+  const shown = animated ? step : chars.length;
   useEffect(() => {
+    if (!animated) return;
     const done = shown >= chars.length;
     const t = setTimeout(() => setShown(done ? 0 : shown + 1), done ? 1600 : 85);
     return () => clearTimeout(t);
-  }, [shown, chars.length]);
+  }, [shown, chars.length, animated]);
   return (
     <Text style={styles.text} numberOfLines={2}>
       {chars.slice(0, shown).join('')}

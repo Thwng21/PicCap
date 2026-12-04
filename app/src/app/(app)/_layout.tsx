@@ -40,6 +40,8 @@ export default function AppLayout() {
         name="call/[id]"
         options={{ presentation: 'fullScreenModal', gestureEnabled: false }}
       />
+      {/* No swipe back mid-chat: "Dừng" is the way out (it also leaves the room). */}
+      <Stack.Screen name="meet" options={{ gestureEnabled: false }} />
       <Stack.Screen name="add/[username]" options={{ presentation: desktop ? 'card' : 'modal' }} />
       <Stack.Screen name="groups/new" options={{ presentation: desktop ? 'card' : 'modal' }} />
       <Stack.Screen name="groups/[id]/index" />

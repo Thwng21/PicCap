@@ -109,6 +109,10 @@ export const users = pgTable('users', {
   upFrameCustom: jsonb('up_frame_custom').$type<UpFrameCustom>(),
   /** The free week of Up can be had once. */
   trialUsedAt: timestamp('trial_used_at', { withTimezone: true }),
+  /** "Gặp gỡ": keywords they made up (at most 2), to meet strangers who made the same. */
+  meetKeywords: jsonb('meet_keywords').$type<string[]>().notNull().default([]),
+  /** "Gặp gỡ": strangers they meet may see their 3 latest photos (friends always may). */
+  meetShowPhotos: boolean('meet_show_photos').notNull().default(false),
   createdAt: createdAt(),
 });
 

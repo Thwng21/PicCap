@@ -41,10 +41,13 @@ export const CALL_PAGE = `<!doctype html>
   #status { position: absolute; left: 0; right: 0; top: 38%; text-align: center; z-index: 4; }
   #status h1 { margin: 0 0 6px; font-size: 24px; }
   #status p { margin: 0; color: #a1a1ae; }
-  .pulse { width: 112px; height: 112px; margin: 0 auto 18px; border-radius: 50%;
+  /* Transform and opacity only (an animated box-shadow repaints every frame). */
+  .pulse { position: relative; width: 112px; height: 112px; margin: 0 auto 18px; border-radius: 50%;
     background: linear-gradient(135deg, #ff4d7a, #ff9a5c); animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 0%,100% { transform: scale(.92); box-shadow: 0 0 0 0 rgba(255,92,122,.5); }
-    50% { transform: scale(1); box-shadow: 0 0 0 26px rgba(255,92,122,0); } }
+  .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(255,92,122,.5);
+    animation: ring 1.6s ease-out infinite; will-change: transform, opacity; }
+  @keyframes pulse { 0%,100% { transform: scale(.92); } 50% { transform: scale(1); } }
+  @keyframes ring { from { transform: scale(1); opacity: .6; } to { transform: scale(1.45); opacity: 0; } }
   #timer { position: absolute; left: 16px; top: calc(env(safe-area-inset-top) + 16px); z-index: 5;
     padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,.45); font-weight: 700;
     font-variant-numeric: tabular-nums; display: none; }
@@ -100,6 +103,8 @@ export const CALL_PAGE = `<!doctype html>
 
   function post(msg) {
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(msg));
+    // In the web app the page sits in an iframe instead.
+    else if (window.parent !== window) window.parent.postMessage(JSON.stringify(msg), '*');
   }
   function toast(text) {
     toastEl.textContent = text;
@@ -335,5 +340,7 @@ export const CALL_PAGE_CSP = [
   "img-src 'self' data: blob:",
   "base-uri 'none'",
   "form-action 'none'",
-  "frame-ancestors 'none'",
+  // The web app shows it in an iframe. Framing is harmless: without the token in the
+  // fragment, which only the app has, the page does nothing.
+  'frame-ancestors *',
 ].join('; ');

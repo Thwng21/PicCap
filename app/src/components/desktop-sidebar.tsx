@@ -13,6 +13,7 @@ const ITEMS: { href: Href; label: string; icon: IconName; match: (path: string) 
   { href: '/', label: 'Trang chủ', icon: 'camera', match: (p) => p === '/' },
   { href: '/history', label: 'Lịch sử', icon: 'grid', match: (p) => p.startsWith('/history') },
   { href: '/messages', label: 'Tin nhắn', icon: 'chat', match: (p) => p.startsWith('/messages') },
+  { href: '/meet', label: 'Gặp gỡ', icon: 'meet', match: (p) => p.startsWith('/meet') },
   { href: '/friends', label: 'Bạn bè', icon: 'group', match: (p) => p.startsWith('/friends') },
 ];
 

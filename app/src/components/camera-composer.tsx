@@ -1163,13 +1163,23 @@ export function CameraComposer({
         <Pressable onPress={() => router.push('/profile')}>
           <Avatar user={me} size={44} />
         </Pressable>
-        <Pressable style={styles.pill} onPress={() => router.push('/friends')}>
-          <Icon name="group" size={18} />
-          <AppText variant="caption">
-            {friends.length} bạn bè{incoming ? ` · ${incoming} lời mời` : ''}
-          </AppText>
-        </Pressable>
-        <IconButton name="chat" badge={unread} onPress={() => router.push('/messages')} />
+        {/* Dead centre of the bar, whatever sits on either side. */}
+        <View style={styles.pillSlot} pointerEvents="box-none">
+          <Pressable style={styles.pill} onPress={() => router.push('/friends')}>
+            <Icon name="group" size={18} />
+            <AppText variant="caption">
+              {friends.length} bạn bè{incoming ? ` · ${incoming} lời mời` : ''}
+            </AppText>
+          </Pressable>
+        </View>
+        <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+          <IconButton
+            name="meet"
+            accessibilityLabel="Gặp gỡ"
+            onPress={() => router.push('/meet')}
+          />
+          <IconButton name="chat" badge={unread} onPress={() => router.push('/messages')} />
+        </View>
       </View>
 
       <View style={styles.center} onLayout={(e) => setCenterHeight(e.nativeEvent.layout.height)}>
@@ -1635,6 +1645,15 @@ const styles = themedStyles(() => ({
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.two,
+  },
+  pillSlot: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: Spacing.two,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pill: {
     flexDirection: 'row',

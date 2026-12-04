@@ -13,9 +13,11 @@ import Animated, {
   Extrapolation,
   FadeIn,
   interpolate,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CameraComposer } from '@/components/camera-composer';
@@ -225,10 +227,6 @@ export default function HomeScreen() {
   const feedStart = height - rowTop;
   const feedCount = Math.max(1, moments.length);
   const snapOffsets = [0, ...Array.from({ length: feedCount }, (_, i) => feedStart + i * pitch)];
-  const pageAt = (y: number) =>
-    y < feedStart / 2
-      ? 0
-      : 1 + Math.min(feedCount - 1, Math.max(0, Math.round((y - feedStart) / pitch)));
 
   function toFeed(animated = true) {
     list.current?.scrollToOffset({ offset: feedStart, animated });
@@ -236,15 +234,31 @@ export default function HomeScreen() {
 
   const scrollY = useSharedValue(0);
   const pageRef = useRef(0);
-  function onScroll(y: number) {
-    scrollY.set(y);
-    const p = pageAt(y);
+  function onPage(p: number) {
     if (p === pageRef.current) return;
     pageRef.current = p;
     setPage(p);
     // Reaching the top of the feed means you've seen what's new.
     if (p <= 1) setFreshCount(0);
   }
+  // Scrolling is followed on the UI thread (the fade below never waits for JS); React
+  // hears only when the page in view changes.
+  const lastPage = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler(
+    (e) => {
+      const y = e.contentOffset.y;
+      scrollY.set(y);
+      const p =
+        y < feedStart / 2
+          ? 0
+          : 1 + Math.min(feedCount - 1, Math.max(0, Math.round((y - feedStart) / pitch)));
+      if (p !== lastPage.get()) {
+        lastPage.set(p);
+        scheduleOnRN(onPage, p);
+      }
+    },
+    [feedStart, feedCount, pitch],
+  );
   // The fixed parts fade in as the feed comes up from under the camera.
   const chromeStyle = useAnimatedStyle(() => ({
     opacity: interpolate(
@@ -354,7 +368,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <FlatList
+      <Animated.FlatList
         ref={list}
         data={pages}
         keyExtractor={(p, i) => (p.kind === 'moment' ? p.moment.id : `${p.kind}-${i}`)}
@@ -370,7 +384,7 @@ export default function HomeScreen() {
             ? { length: height, offset: 0, index }
             : { length: pitch, offset: height + (index - 1) * pitch, index }
         }
-        onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
+        onScroll={onScroll}
         scrollEventThrottle={16}
         onEndReachedThreshold={2}
         onEndReached={loadMore}

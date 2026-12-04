@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "meet_keywords" jsonb DEFAULT '[]' NOT NULL;

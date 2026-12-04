@@ -11,5 +11,6 @@ import { CallsService } from './calls.service.js';
   imports: [FriendsModule, GroupsModule, RealtimeModule, UsersModule],
   controllers: [CallsController],
   providers: [CallsService],
+  exports: [CallsService],
 })
 export class CallsModule {}
