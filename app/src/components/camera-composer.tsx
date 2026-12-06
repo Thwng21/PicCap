@@ -769,8 +769,7 @@ export function CameraComposer({
    */
   async function startWebRecording() {
     const preview = document.querySelector<HTMLVideoElement>('video.piccap-live-video');
-    const stream = preview?.srcObject;
-    if (!WEB_VIDEO_TYPE || !(stream instanceof MediaStream)) {
+    if (!WEB_VIDEO_TYPE || !preview || !(preview.srcObject instanceof MediaStream)) {
       setError('Camera chưa sẵn sàng, thử lại nhé');
       return;
     }
@@ -783,7 +782,35 @@ export function CameraComposer({
         return;
       }
     }
-    const tracks = [...stream.getVideoTracks(), ...(mic?.getAudioTracks() ?? [])];
+    // What's recorded is what the frame shows: the preview's centred square, zoomed as
+    // it's zoomed and mirrored for the front camera (the camera's own stream is the
+    // sensor's whole wide frame, unmirrored). Drawn onto a canvas every frame.
+    const side = Math.min(1080, Math.min(preview.videoWidth, preview.videoHeight) || 720);
+    const canvas = document.createElement('canvas');
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      setError('Trình duyệt này chưa quay video được');
+      return;
+    }
+    const mirrored = facing === 'front';
+    let drawing = true;
+    const draw = () => {
+      if (!drawing) return;
+      const vw = preview.videoWidth;
+      const vh = preview.videoHeight;
+      if (vw && vh) {
+        const crop = Math.min(vw, vh) / Math.max(1, zoomValue.get());
+        ctx.setTransform(mirrored ? -1 : 1, 0, 0, 1, mirrored ? side : 0, 0);
+        ctx.drawImage(preview, (vw - crop) / 2, (vh - crop) / 2, crop, crop, 0, 0, side, side);
+      }
+      requestAnimationFrame(draw);
+    };
+    draw();
+    const square = canvas.captureStream(30);
+
+    const tracks = [...square.getVideoTracks(), ...(mic?.getAudioTracks() ?? [])];
     let recorder: MediaRecorder;
     try {
       recorder = new MediaRecorder(new MediaStream(tracks), {
@@ -791,6 +818,8 @@ export function CameraComposer({
         videoBitsPerSecond: 2_500_000,
       });
     } catch (e) {
+      drawing = false;
+      square.getTracks().forEach((t) => t.stop());
       mic?.getTracks().forEach((t) => t.stop());
       setError((e as Error).message);
       return;
@@ -822,6 +851,8 @@ export function CameraComposer({
 
     await done;
     clearInterval(tick);
+    drawing = false;
+    square.getTracks().forEach((t) => t.stop());
     mic?.getTracks().forEach((t) => t.stop());
     webRecorder.current = null;
     cancelAnimation(recordProgress);
