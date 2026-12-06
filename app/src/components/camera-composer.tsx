@@ -22,6 +22,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type ViewStyle,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -135,6 +136,15 @@ const IS_MOBILE_WEB =
   typeof navigator !== 'undefined' &&
   (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+/**
+ * A long press in a phone browser selects text or opens the copy / save-image menu.
+ * The shutter is held on purpose, so it turns both off there.
+ */
+const NO_CALLOUT = (
+  Platform.OS === 'web'
+    ? { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }
+    : null
+) as ViewStyle | null;
 /** How long a tap on the shutter waits for a paused web preview to start playing. */
 const WEB_WAKE_MS = 3000;
 
@@ -1332,7 +1342,7 @@ export function CameraComposer({
             />
             <Animated.View style={shutterStyle}>
               <Pressable
-                style={[styles.shutterOuter, recording && styles.shutterRecording]}
+                style={[styles.shutterOuter, recording && styles.shutterRecording, NO_CALLOUT]}
                 onPress={onShutterPress}
                 // Hold for 1.5 s to start a video; it keeps going after you let go,
                 // until you tap the shutter again (or a minute is up).
