@@ -1745,7 +1745,13 @@ function DraftVideo({ pieces }: { pieces: string[] }) {
   const [index, setIndex] = useState(0);
   const player = useVideoPlayer(pieces[0], (p) => {
     p.loop = pieces.length === 1;
+    // Browsers only start a video by themselves while it's muted (and only once it
+    // has loaded, see below), so on web the draft plays silently.
+    if (Platform.OS === 'web') p.muted = true;
     p.play();
+  });
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'readyToPlay' && !player.playing) player.play();
   });
   useEventListener(player, 'playToEnd', () => {
     if (pieces.length < 2) return;
