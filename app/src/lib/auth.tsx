@@ -1,4 +1,5 @@
 import * as Crypto from 'expo-crypto';
+import { Platform } from 'react-native';
 import {
   createContext,
   use,
@@ -44,6 +45,11 @@ interface AuthState {
    */
   /** False when closed; a second-step token when a code is still needed. */
   signInWith: (provider: OAuthProvider) => Promise<boolean | string>;
+  /**
+   * Web only: finishes a Google / Facebook sign-in when the provider sends the page back
+   * to /oauth with a `code`. Same results as `signInWith`.
+   */
+  completeWebSignIn: (code: string) => Promise<boolean | string>;
   signOut: () => Promise<void>;
   setUser: (user: Me) => void;
 }
@@ -177,19 +183,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error(
             `Đăng nhập bằng ${provider === 'google' ? 'Google' : 'Facebook'} chưa được bật trên máy chủ`,
           );
+        // On web the whole page goes to the provider and comes back to /oauth. A popup
+        // would open only after the request above, too long after the tap for phone
+        // browsers, which then block it.
+        if (Platform.OS === 'web') {
+          const verifier = base64url(Crypto.getRandomBytes(32));
+          const challenge = await challengeFor(verifier);
+          sessionStorage.setItem(WEB_VERIFIER_KEY, verifier);
+          const back = `${window.location.origin}/oauth`;
+          window.location.assign(
+            `${start}?redirect=${encodeURIComponent(back)}&challenge=${challenge}`,
+          );
+          // The page is leaving: stay "busy" until it does.
+          return new Promise<never>(() => {});
+        }
         // Where the server sends the browser back: exp://<this computer>/--/oauth in Expo Go.
         const back = Linking.createURL('oauth');
         // A secret only this app holds: the server gets its hash now and the secret
         // itself with the code, so a code that ends up anywhere else can't be used.
         const verifier = base64url(Crypto.getRandomBytes(32));
-        const challenge = base64url(
-          new Uint8Array(
-            await Crypto.digest(
-              Crypto.CryptoDigestAlgorithm.SHA256,
-              new TextEncoder().encode(verifier),
-            ),
-          ),
-        );
+        const challenge = await challengeFor(verifier);
         const result = await WebBrowser.openAuthSessionAsync(
           `${start}?redirect=${encodeURIComponent(back)}&challenge=${challenge}`,
           back,
@@ -206,6 +219,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await accept(r);
         return true;
       },
+      completeWebSignIn: async (code) => {
+        const verifier = sessionStorage.getItem(WEB_VERIFIER_KEY);
+        sessionStorage.removeItem(WEB_VERIFIER_KEY);
+        if (!verifier) throw new Error('Phiên đăng nhập đã hết hạn, hãy thử lại');
+        const r = await api.oauthExchange(code, verifier);
+        if (needsCode(r)) return r.mfaToken;
+        await accept(r);
+        return true;
+      },
       signOut,
       setUser,
     }),
@@ -213,6 +235,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
+}
+
+/** Web: the secret for a sign-in in progress, kept while the page visits the provider. */
+const WEB_VERIFIER_KEY = 'piccap.oauthVerifier';
+
+/** SHA-256 of the secret, as base64url: what the server is given up front. */
+async function challengeFor(verifier: string) {
+  return base64url(
+    new Uint8Array(
+      await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(verifier)),
+    ),
+  );
 }
 
 /** Bytes as base64url (no padding), as OAuth's PKCE uses. */
