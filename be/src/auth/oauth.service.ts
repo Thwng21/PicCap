@@ -111,10 +111,11 @@ export class OAuthService {
     try {
       const url = new URL(value);
       if (['exp:', 'exps:', 'piccap:'].includes(url.protocol)) return true;
-      return (
-        ['http:', 'https:'].includes(url.protocol) &&
-        ['localhost', '127.0.0.1'].includes(url.hostname)
-      );
+      if (!['http:', 'https:'].includes(url.protocol)) return false;
+      if (['localhost', '127.0.0.1'].includes(url.hostname)) return true;
+      // The deployed web app (WEB_URL), whose sign-in popup comes back to <WEB_URL>/oauth.
+      const web = process.env.WEB_URL?.trim();
+      return !!web && new URL(web).origin === url.origin;
     } catch {
       return false;
     }

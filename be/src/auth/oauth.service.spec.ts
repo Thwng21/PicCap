@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OAuthService } from './oauth.service.js';
 
 describe('OAuthService.isAppRedirect', () => {
@@ -21,5 +21,24 @@ describe('OAuthService.isAppRedirect', () => {
     );
     expect(OAuthService.isAppRedirect('javascript:alert(1)')).toBe(false);
     expect(OAuthService.isAppRedirect('not a url')).toBe(false);
+  });
+
+  describe('with WEB_URL set', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('accepts the deployed web app, and only its exact origin', () => {
+      vi.stubEnv('WEB_URL', 'https://piccap.vercel.app');
+      expect(
+        OAuthService.isAppRedirect('https://piccap.vercel.app/oauth'),
+      ).toBe(true);
+      expect(
+        OAuthService.isAppRedirect(
+          'https://piccap.vercel.app.evil.example/oauth',
+        ),
+      ).toBe(false);
+      expect(OAuthService.isAppRedirect('http://piccap.vercel.app/oauth')).toBe(
+        false,
+      );
+    });
   });
 });
