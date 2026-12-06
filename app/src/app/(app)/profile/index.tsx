@@ -26,7 +26,7 @@ import { AppText, Avatar, Button, IconButton } from '@/components/ui';
 import { UP_GOLD, UpBadge } from '@/components/up-badge';
 import { Colors, Radius, Spacing, Theme, screenColumn } from '@/constants/theme';
 import { ACCENTS, BACKGROUNDS, PATTERNS } from '@/constants/themes';
-import { api, API_URL } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
 import { toSquareJpeg } from '@/lib/image';
 import type { ProfileStats } from '@/lib/types';
@@ -317,8 +317,7 @@ export default function ProfileScreen() {
 
         <Animated.View entering={enter(5)}>
           <SettingsSection title="Ứng dụng">
-            <SettingsRow icon="grid" tint="#A66BFF" title="Phiên bản" value="1.0.0" />
-            <SettingsRow icon="history" tint="#A66BFF" title="Máy chủ" detail={API_URL} last />
+            <SettingsRow icon="grid" tint="#A66BFF" title="Phiên bản" value="1.0.0" last />
           </SettingsSection>
         </Animated.View>
 
