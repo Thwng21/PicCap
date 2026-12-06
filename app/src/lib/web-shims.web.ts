@@ -24,6 +24,29 @@ if (typeof g.OverconstrainedError === 'undefined') {
  * inline and muted, start it, hide the ▶, and try again on the next touch if Safari
  * still said no (Low Power Mode).
  */
+/**
+ * An app, not a document: a long press (holding the shutter to record, holding a
+ * photo) must not start selecting text, which on a phone painted the whole screen
+ * blue/black, or open the copy / save-image menu. Typing fields and text marked
+ * `selectable` (e.g. the 2-step secret) still select.
+ */
+if (typeof document !== 'undefined') {
+  const noSelect = document.createElement('style');
+  noSelect.textContent = `
+    html, body {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input, textarea, [contenteditable="true"] {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }`;
+  document.head.appendChild(noSelect);
+}
+
 if (typeof document !== 'undefined') {
   const LIVE = 'piccap-live-video';
   const style = document.createElement('style');
