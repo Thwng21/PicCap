@@ -26,6 +26,11 @@ const registerSchema = z.strictObject({
   password: z.string().min(8).max(200),
 });
 
+const verifySchema = z.strictObject({
+  email: z.email().trim().toLowerCase(),
+  code: z.string().trim().min(6).max(12),
+});
+
 const secondStepSchema = z.strictObject({
   mfaToken: z.string().min(10).max(2_000),
   code: z.string().trim().min(6).max(20),
@@ -46,13 +51,30 @@ export class AuthController {
     private readonly account: AccountService,
   ) {}
 
-  // Against password and code guessing.
+  /**
+   * Signing up, step 1: mails a 6-digit code to the email. Sending again (same
+   * body) replaces the code, at most once a minute.
+   */
+  // Each call sends an email: kept slow.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('register')
+  @HttpCode(202)
   async register(
     @Body({ schema: registerSchema }) body: z.infer<typeof registerSchema>,
   ) {
-    const user = await this.credentials.register(body);
+    await this.credentials.startRegister(body);
+    return { email: body.email };
+  }
+
+  /** Signing up, step 2: the code from the email makes the account and signs in. */
+  // Against code guessing (each code also stops after a few wrong tries).
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('register/verify')
+  @HttpCode(200)
+  async verifyRegister(
+    @Body({ schema: verifySchema }) body: z.infer<typeof verifySchema>,
+  ) {
+    const user = await this.credentials.completeRegister(body.email, body.code);
     const { accessToken, expiresIn } = await this.tokens.issue(
       user.id,
       'password',

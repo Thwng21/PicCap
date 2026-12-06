@@ -1,6 +1,6 @@
 import Head from 'expo-router/head';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View, type TextInputInstance } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 
@@ -36,7 +36,18 @@ type Key = 'displayName' | 'username' | 'email' | 'password';
 
 /** One page: Google / Facebook, or name, username, email and password. */
 export default function RegisterScreen() {
-  const { signUp } = useAuth();
+  const { signUp, verifySignUp } = useAuth();
+  /** Set once the code is mailed: the page asks for it instead of the form. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  /** Seconds before another code can be asked for. */
+  const [resendIn, setResendIn] = useState(0);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
   const [form, setForm] = useState<Record<Key, string>>({
     displayName: '',
     username: '',
@@ -71,13 +82,81 @@ export default function RegisterScreen() {
     setError(null);
     setLoading(true);
     try {
-      await signUp({ ...form, displayName: form.displayName.trim(), email: form.email.trim() });
+      const email = form.email.trim().toLowerCase();
+      await signUp({ ...form, displayName: form.displayName.trim(), email });
+      setSentTo(email);
+      setCode('');
+      setResendIn(60);
+    } catch (e) {
+      setError((e as Error).message);
+      setAttempt((n) => n + 1);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function verify() {
+    if (!sentTo || loading || code.length !== 6) return;
+    setError(null);
+    setLoading(true);
+    try {
+      // Signed in: the app's screens take over.
+      await verifySignUp(sentTo, code);
     } catch (e) {
       setError((e as Error).message);
       setAttempt((n) => n + 1);
       setLoading(false);
     }
   }
+
+  if (sentTo)
+    return (
+      <AuthShell
+        title="Xác nhận email 📬"
+        subtitle={`Nhập mã 6 số PicCap vừa gửi tới ${sentTo}. Không thấy thư? Hãy xem cả mục Spam.`}
+        footer={
+          <FooterLink
+            text="Sai email?"
+            action="Sửa thông tin"
+            onPress={() => {
+              setSentTo(null);
+              setError(null);
+            }}
+          />
+        }>
+        <Head>
+          <title>Xác nhận email · PicCap</title>
+        </Head>
+        <AuthField
+          label="Mã xác nhận"
+          icon="mail"
+          value={code}
+          onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          maxLength={6}
+          valid={code.length === 6}
+          autoFocus
+          returnKeyType="go"
+          onSubmitEditing={verify}
+        />
+        <FormError message={error} attempt={attempt} />
+        <GradientButton
+          title="Xác nhận và tạo tài khoản"
+          icon="arrowRight"
+          loading={loading}
+          disabled={code.length !== 6}
+          onPress={verify}
+        />
+        <GradientButton
+          title={resendIn > 0 ? `Gửi lại mã sau ${resendIn}s` : 'Gửi lại mã'}
+          variant="outline"
+          disabled={resendIn > 0 || loading}
+          onPress={submit}
+        />
+      </AuthShell>
+    );
 
   return (
     <AuthShell

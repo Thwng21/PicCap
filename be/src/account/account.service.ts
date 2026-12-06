@@ -25,6 +25,7 @@ import {
   otpauthUrl,
   SecretBox,
 } from './totp.js';
+import { EmailCodes } from '../mail/email-codes.js';
 
 /** How long the free week of PicCap Up lasts. */
 const TRIAL_DAYS = 7;
@@ -47,6 +48,7 @@ export class AccountService {
     private readonly tokens: AuthTokens,
     private readonly friends: FriendsService,
     private readonly storage: ImageStorage,
+    private readonly codes: EmailCodes,
   ) {
     this.box = new SecretBox(config.getOrThrow<string>('JWT_SECRET'));
   }
@@ -104,13 +106,25 @@ export class AccountService {
     userId: string,
     current: string | undefined,
     next: string,
+    emailCode: string,
   ) {
     await this.requirePassword(userId, current);
+    // The code mailed by sendPasswordCode: proves the change comes from the
+    // address's owner, not just whoever holds this signed-in device.
+    const { email } = await this.security(userId);
+    await this.codes.consume(email, 'password', emailCode);
     await this.users.updateSecurity(userId, {
       passwordHash: await this.hasher.hash(next),
       bumpTokenVersion: true,
     });
     return this.tokens.issue(userId, 'password');
+  }
+
+  /** Mails a code for changing the password; says where it went (partly hidden). */
+  async sendPasswordCode(userId: string) {
+    const { email } = await this.security(userId);
+    await this.codes.send(email, 'password');
+    return { email: maskEmail(email) };
   }
 
   /** Signs every device out but this one (which gets a fresh token). */
@@ -263,4 +277,15 @@ export class AccountService {
         ),
       );
   }
+}
+
+/** an.nguyen@gmail.com -> an•••••n@gmail.com: enough to recognise, not to read off. */
+export function maskEmail(email: string) {
+  const [name, domain] = email.split('@');
+  if (!domain) return email;
+  const shown =
+    name.length <= 2
+      ? `${name[0]}•`
+      : `${name.slice(0, 2)}${'•'.repeat(Math.min(5, name.length - 3))}${name.slice(-1)}`;
+  return `${shown}@${domain}`;
 }

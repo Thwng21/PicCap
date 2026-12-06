@@ -12,6 +12,8 @@ const changePasswordSchema = z.strictObject({
   /** Not needed when the account has no password yet (Google / Facebook). */
   currentPassword: z.string().max(200).optional(),
   newPassword: password,
+  /** The code mailed by POST /me/password/code. */
+  emailCode: z.string().trim().min(6).max(12),
 });
 const codeSchema = z.strictObject({ code });
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Màu không hợp lệ');
@@ -45,6 +47,13 @@ export class AccountController {
     return this.account.stats(meId);
   }
 
+  /** Mails the code that changing the password needs. */
+  @Post('password/code')
+  @HttpCode(202)
+  sendPasswordCode(@CurrentUser('id') meId: string) {
+    return this.account.sendPasswordCode(meId);
+  }
+
   /** Returns a fresh token for this device: the others are signed out. */
   @Post('password')
   @HttpCode(200)
@@ -57,6 +66,7 @@ export class AccountController {
       meId,
       body.currentPassword,
       body.newPassword,
+      body.emailCode,
     );
   }
 

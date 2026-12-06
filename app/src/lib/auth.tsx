@@ -33,12 +33,15 @@ interface AuthState {
   completeSecondStep: (mfaToken: string, code: string) => Promise<void>;
   /** A fresh token for this device (after changing the password, signing others out). */
   adoptToken: (token: string) => Promise<void>;
+  /** Signing up, step 1: mails a code to the email. */
   signUp: (input: {
     email: string;
     username: string;
     displayName: string;
     password: string;
   }) => Promise<void>;
+  /** Signing up, step 2: the code from the email makes the account and signs in. */
+  verifySignUp: (email: string, code: string) => Promise<void>;
   /**
    * Google / Facebook in a system browser sheet. Resolves false when the user closed
    * it; throws with a message to show when it failed.
@@ -175,7 +178,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthToken(token);
         await tokenStorage.set(token);
       },
-      signUp: async (input) => accept(await api.register(input)),
+      signUp: async (input) => {
+        await api.register(input);
+      },
+      verifySignUp: async (email, code) => accept(await api.verifyRegister(email, code)),
       signInWith: async (provider) => {
         const starts = await api.oauthProviders();
         const start = starts[provider];
