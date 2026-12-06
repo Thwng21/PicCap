@@ -37,12 +37,25 @@ export class InviteController {
     return configured || `${req.protocol}://${req.get('host')}`;
   }
 
+  /**
+   * The web app's "add friend" page for someone, when WEB_URL is set: it shows them
+   * with "Kết bạn", after logging in or making an account if the visitor has none.
+   */
+  private webInvite(username: string) {
+    const web = this.config.get<string>('WEB_URL')?.trim().replace(/\/$/, '');
+    return web ? `${web}/add/${encodeURIComponent(username)}` : null;
+  }
+
   /** My invite link, to share or put in a QR code. */
   @Get('me/invite')
   async myInvite(@CurrentUser('id') meId: string, @Req() req: Request) {
     const me = await this.users.findById(meId);
     if (!me) throw new NotFoundException();
-    return { url: `${this.base(req)}/u/${encodeURIComponent(me.username)}` };
+    return {
+      url:
+        this.webInvite(me.username) ??
+        `${this.base(req)}/u/${encodeURIComponent(me.username)}`,
+    };
   }
 
   /** The page an invite link opens. */
@@ -62,7 +75,11 @@ export class InviteController {
     if (!user) throw new NotFoundException('Không tìm thấy người dùng');
     const name = escapeHtml(user.displayName);
     const handle = escapeHtml(user.username);
-    const deepLink = `piccap://add/${encodeURIComponent(user.username)}`;
+    // Links shared before WEB_URL was set still land here: send them on to the web app.
+    const web = this.webInvite(user.username);
+    const target = escapeHtml(
+      web ?? `piccap://add/${encodeURIComponent(user.username)}`,
+    );
     const initial = escapeHtml(
       [...user.displayName.trim()][0]?.toUpperCase() ?? 'P',
     );
@@ -72,6 +89,7 @@ export class InviteController {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kết bạn với ${name} trên PicCap</title>
+${web ? `<meta http-equiv="refresh" content="0;url=${target}">` : ''}
 <meta property="og:title" content="Kết bạn với ${name} trên PicCap">
 <meta property="og:description" content="@${handle} mời bạn chia sẻ khoảnh khắc trên PicCap.">
 <style>
@@ -98,7 +116,7 @@ export class InviteController {
   <div class="avatar">${initial}</div>
   <h1>${name}</h1>
   <p class="handle">@${handle} mời bạn kết bạn trên PicCap</p>
-  <a class="button" href="${deepLink}">Mở PicCap và kết bạn</a>
+  <a class="button" href="${target}">Mở PicCap và kết bạn</a>
   <p class="hint">Chưa mở được? Vào PicCap, chọn Bạn bè rồi tìm <b>@${handle}</b>.</p>
   <p class="brand">Pic<span>Cap</span></p>
 </main>

@@ -1,4 +1,5 @@
-import { Stack } from 'expo-router';
+import { Stack, router, usePathname, useRootNavigationState } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { CallRinger } from '@/components/call-ringer';
@@ -6,10 +7,25 @@ import { DesktopSidebar } from '@/components/desktop-sidebar';
 import { Colors } from '@/constants/theme';
 import { useDesktop } from '@/lib/layout';
 import { RealtimeProvider } from '@/lib/realtime';
+import { takePendingInvite } from '@/lib/pending-invite';
 import { UnreadProvider } from '@/lib/unread';
 
 export default function AppLayout() {
   const desktop = useDesktop();
+  const navKey = useRootNavigationState()?.key;
+  const pathname = usePathname();
+
+  // Signed in after opening someone's invite link (see pending-invite): show the
+  // friends page with that person on top, ready to add.
+  useEffect(() => {
+    if (!navKey) return;
+    const username = takePendingInvite();
+    if (!username || pathname.startsWith('/add/')) return;
+    router.push('/friends');
+    router.push(`/add/${encodeURIComponent(username)}`);
+    // Once, when the signed-in screens first show.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navKey]);
 
   const stack = (
     <Stack

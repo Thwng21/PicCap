@@ -163,11 +163,7 @@ export default function FriendsScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive">
-        <Pressable
-          style={styles.invite}
-          onPress={() =>
-            Share.share({ message: `Kết bạn với mình trên PicCap nhé! Username: @${me.username}` })
-          }>
+        <Pressable style={styles.invite} onPress={() => void shareInvite(me.username)}>
           <View style={{ flex: 1 }}>
             <AppText variant="caption">Username của bạn</AppText>
             <AppText variant="heading">@{me.username}</AppText>
@@ -363,6 +359,18 @@ function UserRow({
       {children}
     </Row>
   );
+}
+
+/** Shares my invite link: opened, it shows me with "Kết bạn", after sign-up if needed. */
+async function shareInvite(username: string) {
+  const text = `Kết bạn với mình (@${username}) trên PicCap nhé!`;
+  try {
+    const { url } = await api.myInvite();
+    await Share.share({ message: `${text} ${url}`, url });
+  } catch {
+    // No link (offline): the username still lets them find me.
+    await Share.share({ message: `${text} Username: @${username}` }).catch(() => {});
+  }
 }
 
 const styles = themedStyles(() => ({

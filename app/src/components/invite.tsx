@@ -36,9 +36,14 @@ import { AppText, Avatar, Button, IconButton } from './ui';
 
 const LOGO = require('@/../assets/images/splash-icon.png');
 
-/** The username in an invite link (`…/u/<name>`) or the app's own link (`piccap://add/<name>`). */
+/**
+ * The username in an invite link: the web app's (`…/add/<name>`), the older API page
+ * (`…/u/<name>`) or the app's own link (`piccap://add/<name>`).
+ */
 export function usernameFromInvite(data: string): string | null {
-  const m = data.match(/\/u\/([^/?#\s]+)/) ?? data.match(/^piccap:\/\/add\/([^/?#\s]+)/i);
+  const m =
+    data.match(/^https?:\/\/[^/]+\/(?:add|u)\/([^/?#\s]+)/i) ??
+    data.match(/^piccap:\/\/add\/([^/?#\s]+)/i);
   return m ? decodeURIComponent(m[1]) : null;
 }
 

@@ -129,6 +129,14 @@ const RING_GAP = 4;
 const RING_STROKE = 4;
 /** Video is recorded on devices only; web has no recorder in expo-camera. */
 const CAN_RECORD = Platform.OS !== 'web';
+/** A phone or tablet browser (iPadOS reports itself as a Mac with a touch screen). */
+const IS_MOBILE_WEB =
+  Platform.OS === 'web' &&
+  typeof navigator !== 'undefined' &&
+  (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+/** How long a tap on the shutter waits for a paused web preview to start playing. */
+const WEB_WAKE_MS = 3000;
 
 /** What you set for one photo: in a burst, each photo keeps its own. */
 export type ShotEdits = {
@@ -202,11 +210,20 @@ export function CameraComposer({
   const camera = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
-  // Laptops only have a front (user-facing) webcam: start there on web, so the preview
-  // is a mirror like any webcam app and the photo comes out the same way round.
-  const [facing, setFacing] = useState<CameraType>(Platform.OS === 'web' ? 'front' : 'back');
+  // Laptops only have a front (user-facing) webcam: start there on desktop web, so the
+  // preview is a mirror like any webcam app and the photo comes out the same way round.
+  // Phones in a browser start on the back camera, like the app.
+  const [facing, setFacing] = useState<CameraType>(
+    Platform.OS === 'web' && !IS_MOBILE_WEB ? 'front' : 'back',
+  );
   const [flash, setFlash] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [ready, setReadyState] = useState(false);
+  /** The same as `ready`, for code that awaits and would otherwise see an old render's value. */
+  const readyRef = useRef(false);
+  const setReady = (value: boolean) => {
+    readyRef.current = value;
+    setReadyState(value);
+  };
 
   const [draft, setDraftState] = useState<Draft | null>(null);
   /** The height of the column holding the frame, measured, to fit what's under it. */
@@ -507,12 +524,30 @@ export function CameraComposer({
     // While recording, the shutter is the stop button.
     if (recording) return stopRecording();
     if (session) return cancelSession();
+    if (Platform.OS === 'web' && !readyRef.current) return void wakeThenShoot();
     if (timerSec === 0 && shotCount === 1) return void capture();
     void runSession();
   }
 
+  /**
+   * Some browsers (Safari on iPhone, Low Power Mode) won't start the camera preview
+   * until the page is touched, so the camera never reports ready. A tap on the shutter
+   * is such a touch: start the preview, wait for its first frame, then take the photo.
+   */
+  async function wakeThenShoot() {
+    await camera.current?.resumePreview().catch(() => {});
+    const until = Date.now() + WEB_WAKE_MS;
+    while (!readyRef.current && Date.now() < until) await sleep(50);
+    if (!readyRef.current) {
+      setError('Camera chưa sẵn sàng, thử lại nhé');
+      return;
+    }
+    if (timerSec === 0 && shotCount === 1) void capture();
+    else void runSession();
+  }
+
   async function capture() {
-    if (!camera.current || !ready || busy || recording) return;
+    if (!camera.current || !readyRef.current || busy || recording) return;
     setBusy(true);
     try {
       setDraft(photoDraft([await takeShot()]));
@@ -559,7 +594,7 @@ export function CameraComposer({
   }
 
   async function runSession() {
-    if (!ready || busy || recording) return;
+    if (!readyRef.current || busy || recording) return;
     const id = ++sessionId.current;
     const shots: Shot[] = [];
     setError(null);
@@ -568,8 +603,9 @@ export function CameraComposer({
     try {
       if (timerSec > 0 && !(await countDown(timerSec, id, 0))) return;
       for (let i = 0; i < shotCount; i++) {
-        // A cancel between photos keeps the ones already taken.
-        if (i > 0 && !(await countDown(BURST_GAP, id, i))) break;
+        // Every photo gets a countdown: the self-timer counts down to the first one,
+        // or without a timer the short gap does. A cancel keeps the ones already taken.
+        if ((i > 0 || timerSec === 0) && !(await countDown(BURST_GAP, id, i))) break;
         setSession({ count: null, done: i });
         shots.push(await takeShot());
       }
@@ -1307,7 +1343,8 @@ export function CameraComposer({
                   void startRecording();
                 }}
                 delayLongPress={HOLD_TO_RECORD_MS}
-                disabled={!ready || busy}>
+                // On web the shutter also wakes a preview the browser hasn't started.
+                disabled={(Platform.OS !== 'web' && !ready) || busy}>
                 {session ? (
                   // Tapping again stops the timer.
                   <View style={styles.shutterInnerStop}>

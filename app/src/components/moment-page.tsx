@@ -208,7 +208,10 @@ export function MomentPhoto({
   });
 
   return (
-    <GestureDetector gesture={zoomGesture}>
+    // On web the detector would otherwise set `touch-action: none` on the photo, so a
+    // swipe that starts on it couldn't scroll the feed. `pan-y` leaves vertical swipes
+    // to the browser and still hands two-finger pinches to the zoom gesture.
+    <GestureDetector gesture={zoomGesture} touchAction="pan-y">
       <Animated.View style={[styles.photo, { width: size, height: size }, zoomStyle]}>
         {moment.mediaType === 'lyrics' && moment.music ? (
           <LyricsView

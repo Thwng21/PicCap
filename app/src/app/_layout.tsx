@@ -9,8 +9,11 @@ import { AppIntro } from '@/components/app-intro';
 import { ThemeBackdrop } from '@/components/theme-backdrop';
 import { Colors, subscribeTheme, themeVersion } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { rememberInviteFromUrl } from '@/lib/pending-invite';
 
 SplashScreen.preventAutoHideAsync();
+// Read the address before sign-in sends a signed-out visitor to the welcome screen.
+rememberInviteFromUrl();
 
 function RootStack() {
   const { ready, user } = useAuth();

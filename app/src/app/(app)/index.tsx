@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  type ViewStyle,
 } from 'react-native';
 import Animated, {
   Extrapolation,
@@ -64,6 +65,18 @@ const GAP = 14;
 const PHOTO_GAP = 28;
 /** The Locket-style bar under every moment: timeline · shutter · messages. */
 const FEED_NAV = 84;
+
+/**
+ * react-native-web ignores snapToOffsets, so a swipe in a browser flew past several
+ * moments. There the browser snaps instead (CSS scroll snap): `snapList` on the
+ * scrolling list, `snapItem` on each page, and `always` stops at every page on the way.
+ */
+const ON_WEB = Platform.OS === 'web';
+const snapList = (ON_WEB ? { scrollSnapType: 'y mandatory' } : null) as ViewStyle | null;
+const snapItem = (align: 'start' | 'center', marginTop = 0) =>
+  (ON_WEB
+    ? { scrollSnapAlign: align, scrollSnapStop: 'always', scrollMarginTop: marginTop }
+    : null) as ViewStyle | null;
 
 /**
  * Home: the camera on top; swipe up for everyone's moments, newest first, one per page.
@@ -339,6 +352,7 @@ export default function HomeScreen() {
             ref={feedList}
             data={moments}
             keyExtractor={(m) => m.id}
+            style={snapList}
             contentContainerStyle={styles.desktopFeedList}
             showsVerticalScrollIndicator={false}
             onEndReachedThreshold={1.5}
@@ -347,7 +361,7 @@ export default function HomeScreen() {
             viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
             ListEmptyComponent={<View style={styles.desktopEmpty}>{emptyFeed}</View>}
             renderItem={({ item, index }) => (
-              <View style={styles.desktopCard}>
+              <View style={[styles.desktopCard, snapItem('center')]}>
                 <MomentPage
                   moment={item}
                   group={item.groupId ? groupsById.get(item.groupId) : undefined}
@@ -371,6 +385,7 @@ export default function HomeScreen() {
       <Animated.FlatList
         ref={list}
         data={pages}
+        style={snapList}
         keyExtractor={(p, i) => (p.kind === 'moment' ? p.moment.id : `${p.kind}-${i}`)}
         showsVerticalScrollIndicator={false}
         decelerationRate="fast"
@@ -394,23 +409,26 @@ export default function HomeScreen() {
         renderItem={({ item, index }) => {
           if (item.kind === 'camera') {
             return (
-              <CameraComposer
-                height={height}
-                active={page === 0}
-                friends={friends}
-                groups={groups}
-                defaultGroupId={groupId}
-                incoming={incoming}
-                unread={unread}
-                onDraftChange={setHasDraft}
-                onStickerDrag={setDraggingSticker}
-                latest={moments[0] ?? null}
-                onOpenFeed={() => toFeed()}
-              />
+              <View style={snapItem('start')}>
+                <CameraComposer
+                  height={height}
+                  active={page === 0}
+                  friends={friends}
+                  groups={groups}
+                  defaultGroupId={groupId}
+                  incoming={incoming}
+                  unread={unread}
+                  onDraftChange={setHasDraft}
+                  onStickerDrag={setDraggingSticker}
+                  latest={moments[0] ?? null}
+                  onOpenFeed={() => toFeed()}
+                />
+              </View>
             );
           }
           return (
-            <View style={[styles.photoRow, { height: pitch }]}>
+            // On web a row snaps `rowTop` below the window's top, like snapOffsets on devices.
+            <View style={[styles.photoRow, { height: pitch }, snapItem('start', rowTop)]}>
               {item.kind === 'empty' ? (
                 <View style={[styles.empty, { height: META + size }]}>{emptyFeed}</View>
               ) : (
