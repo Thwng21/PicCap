@@ -1,3 +1,4 @@
+import { RealtimeService } from '../realtime/realtime.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -60,7 +61,15 @@ const userColumns = {
 
 @Injectable()
 export class FriendsService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  /** Both people's friends pages and lists catch up without a refresh. */
+  private changed(...userIds: string[]) {
+    this.realtime.emit(userIds, { type: 'friends.changed' });
+  }
 
   /** Ids of everyone I'm friends with (accepted both ways). */
   async friendIds(meId: string): Promise<string[]> {
@@ -244,6 +253,7 @@ export class FriendsService {
           requesterSharesFrom: sharesFrom(share),
         })
         .returning({ id: friendships.id });
+      this.changed(meId, target.id);
       return { id: row.id, status: 'pending' as const, user: target };
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
@@ -264,8 +274,10 @@ export class FriendsService {
         ),
       )
       .returning({ id: friendships.id });
-    if (accepted)
+    if (accepted) {
+      this.changed(meId, target.id);
       return { id: accepted.id, status: 'accepted' as const, user: target };
+    }
     throw new ConflictException('Đã gửi lời mời hoặc đã là bạn bè');
   }
 
@@ -284,8 +296,9 @@ export class FriendsService {
           eq(friendships.status, 'pending'),
         ),
       )
-      .returning({ id: friendships.id });
+      .returning({ requesterId: friendships.requesterId });
     if (!row) throw new NotFoundException('Không tìm thấy lời mời');
+    this.changed(meId, row.requesterId);
   }
 
   /** Declines an incoming request or cancels an outgoing one. */
@@ -302,8 +315,12 @@ export class FriendsService {
           ),
         ),
       )
-      .returning({ id: friendships.id });
+      .returning({
+        requesterId: friendships.requesterId,
+        addresseeId: friendships.addresseeId,
+      });
     if (!row) throw new NotFoundException('Không tìm thấy lời mời');
+    this.changed(row.requesterId, row.addresseeId);
   }
 
   /** Changes how far back a friend can see your moments. */
@@ -341,5 +358,6 @@ export class FriendsService {
       )
       .returning({ id: friendships.id });
     if (!row) throw new NotFoundException('Không phải bạn bè');
+    this.changed(meId, friendId);
   }
 }

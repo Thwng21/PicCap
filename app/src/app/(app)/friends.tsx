@@ -18,6 +18,7 @@ import { Colors, Radius, Spacing, screenColumn } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/auth';
 import { useGroups } from '@/lib/groups';
+import { useRealtime } from '@/lib/realtime';
 import type { Friend, FriendRequest, SearchResult, ShareHistory, User } from '@/lib/types';
 import { ShareHistorySheet, describeSharing } from '@/components/share-history-sheet';
 import { goBack } from '@/lib/navigation';
@@ -73,6 +74,11 @@ export default function FriendsScreen() {
       refresh().catch(() => {});
     }, [refresh]),
   );
+
+  // Someone accepted, sent, declined or cancelled a request, or unfriended: catch up now.
+  useRealtime((e) => {
+    if (e.type === 'friends.changed') refresh().catch(() => {});
+  });
 
   // Search as you type, after a short pause.
   useEffect(() => {

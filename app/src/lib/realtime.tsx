@@ -40,6 +40,8 @@ export type RealtimeEvent =
       by: string;
       at: string;
     }
+  /** A friend request was sent, accepted, declined or cancelled, or a friend removed. */
+  | { type: 'friends.changed' }
   | { type: 'group.updated'; group: Group }
   | { type: 'group.left'; groupId: string }
   /** A group admin deleted every message of this chat. */
