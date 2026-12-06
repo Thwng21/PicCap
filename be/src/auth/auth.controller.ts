@@ -26,9 +26,13 @@ const registerSchema = z.strictObject({
   password: z.string().min(8).max(200),
 });
 
-const verifySchema = z.strictObject({
-  email: z.email().trim().toLowerCase(),
-  code: z.string().trim().min(6).max(12),
+const tokenSchema = z.strictObject({
+  token: z.string().trim().min(20).max(200),
+});
+
+const resetSchema = z.strictObject({
+  token: z.string().trim().min(20).max(200),
+  password: z.string().min(8, 'Mật khẩu cần ít nhất 8 ký tự').max(200),
 });
 
 const secondStepSchema = z.strictObject({
@@ -52,8 +56,8 @@ export class AuthController {
   ) {}
 
   /**
-   * Signing up, step 1: mails a 6-digit code to the email. Sending again (same
-   * body) replaces the code, at most once a minute.
+   * Signing up, step 1: mails a link to the email. Sending again (same body) makes
+   * a new link, at most once a minute.
    */
   // Each call sends an email: kept slow.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
@@ -66,20 +70,29 @@ export class AuthController {
     return { email: body.email };
   }
 
-  /** Signing up, step 2: the code from the email makes the account and signs in. */
-  // Against code guessing (each code also stops after a few wrong tries).
+  /** Signing up, step 2: the link from the email makes the account and signs in. */
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('register/verify')
   @HttpCode(200)
   async verifyRegister(
-    @Body({ schema: verifySchema }) body: z.infer<typeof verifySchema>,
+    @Body({ schema: tokenSchema }) body: z.infer<typeof tokenSchema>,
   ) {
-    const user = await this.credentials.completeRegister(body.email, body.code);
+    const user = await this.credentials.completeRegister(body.token);
     const { accessToken, expiresIn } = await this.tokens.issue(
       user.id,
       'password',
     );
     return { accessToken, expiresIn, user };
+  }
+
+  /** The page a "change password" email opens: sets the new password. */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('password/reset')
+  @HttpCode(204)
+  async resetPassword(
+    @Body({ schema: resetSchema }) body: z.infer<typeof resetSchema>,
+  ) {
+    await this.credentials.resetPassword(body.token, body.password);
   }
 
   // Against password and code guessing.

@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "29a409b2-b21b-46ae-8c5e-5e74d4bda966",
+  "id": "eb31500b-adf7-4d6f-bc8e-6c6825e21986",
   "prevIds": [
     "79e7c2ee-4aab-4196-9028-d3e44176f361"
   ],
@@ -12,15 +12,15 @@
       "statementTarget": [
         "table",
         "public",
-        "email_codes"
+        "email_links"
       ],
       "writes": [
-        "s|tbl|public.email_codes",
-        "n|tbl|public.email_codes",
-        "e|tbl|public.email_codes",
-        "n|rel|public.email_codes",
-        "n|type|public.email_codes",
-        "n|rel|public.email_codes_pkey"
+        "s|tbl|public.email_links",
+        "n|tbl|public.email_links",
+        "e|tbl|public.email_links",
+        "n|rel|public.email_links",
+        "n|type|public.email_links",
+        "n|rel|public.email_links_pkey"
       ],
       "reads": [
         "n|sch|public"
@@ -31,20 +31,40 @@
       "statementTarget": [
         "index",
         "public",
-        "email_codes",
-        "email_codes_email_purpose_idx"
+        "email_links",
+        "email_links_email_purpose_idx"
       ],
       "writes": [
-        "s|idx|public.email_codes_email_purpose_idx",
-        "n|idx|public.email_codes_email_purpose_idx",
-        "e|idx|public.email_codes_email_purpose_idx",
-        "n|rel|public.email_codes_email_purpose_idx"
+        "s|idx|public.email_links_email_purpose_idx",
+        "n|idx|public.email_links_email_purpose_idx",
+        "e|idx|public.email_links_email_purpose_idx",
+        "n|rel|public.email_links_email_purpose_idx"
       ],
       "reads": [
-        "n|tbl|public.email_codes",
+        "n|tbl|public.email_links",
         "n|sch|public",
-        "n|col|public.email_codes.email",
-        "n|col|public.email_codes.purpose"
+        "n|col|public.email_links.email",
+        "n|col|public.email_links.purpose"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "email_links",
+        "email_links_token_idx"
+      ],
+      "writes": [
+        "s|idx|public.email_links_token_idx",
+        "n|idx|public.email_links_token_idx",
+        "e|idx|public.email_links_token_idx",
+        "n|rel|public.email_links_token_idx"
+      ],
+      "reads": [
+        "n|tbl|public.email_links",
+        "n|sch|public",
+        "n|col|public.email_links.token_hash"
       ]
     }
   ],
@@ -53,7 +73,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "name": "email_codes",
+        "name": "email_links",
         "isRlsEnabled": false,
         "entityType": "tables"
       }
@@ -62,7 +82,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
+        "table": "email_links",
         "name": "id",
         "type": "uuid",
         "typeSchema": null,
@@ -78,7 +98,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
+        "table": "email_links",
         "name": "email",
         "type": "text",
         "typeSchema": null,
@@ -94,7 +114,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
+        "table": "email_links",
         "name": "purpose",
         "type": "text",
         "typeSchema": null,
@@ -110,8 +130,8 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
-        "name": "code_hash",
+        "table": "email_links",
+        "name": "token_hash",
         "type": "text",
         "typeSchema": null,
         "notNull": true,
@@ -126,7 +146,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
+        "table": "email_links",
         "name": "signup",
         "type": "jsonb",
         "typeSchema": null,
@@ -142,23 +162,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
-        "name": "attempts",
-        "type": "integer",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": "0",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "email_codes",
+        "table": "email_links",
         "name": "expires_at",
         "type": "timestamp with time zone",
         "typeSchema": null,
@@ -174,7 +178,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
+        "table": "email_links",
         "name": "created_at",
         "type": "timestamp with time zone",
         "typeSchema": null,
@@ -190,8 +194,8 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
-        "name": "email_codes_email_purpose_idx",
+        "table": "email_links",
+        "name": "email_links_email_purpose_idx",
         "nameExplicit": true,
         "columns": [
           {
@@ -220,8 +224,31 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "email_codes",
-        "name": "email_codes_pkey",
+        "table": "email_links",
+        "name": "email_links_token_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "token_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "email_links",
+        "name": "email_links_pkey",
         "columns": [
           "id"
         ],

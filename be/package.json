@@ -22,7 +22,8 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "media:migrate": "node scripts/migrate-uploads.mjs"
+    "media:migrate": "node scripts/migrate-uploads.mjs",
+    "gmail:token": "node scripts/gmail-token.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -12,6 +12,7 @@ import type { Database } from '../db/database.js';
 import { groupMembers, groups, messages, moments } from '../db/schema.js';
 import { FriendsService } from '../friends/friends.service.js';
 import { ImageStorage } from '../common/uploads.js';
+import { EmailLinks } from '../mail/email-links.js';
 import { AuthTokens } from '../users/auth-tokens.js';
 import { UsersRepository } from '../users/users.repository.js';
 import type { FrameChoice } from './up-frames.js';
@@ -25,7 +26,6 @@ import {
   otpauthUrl,
   SecretBox,
 } from './totp.js';
-import { EmailCodes } from '../mail/email-codes.js';
 
 /** How long the free week of PicCap Up lasts. */
 const TRIAL_DAYS = 7;
@@ -48,7 +48,7 @@ export class AccountService {
     private readonly tokens: AuthTokens,
     private readonly friends: FriendsService,
     private readonly storage: ImageStorage,
-    private readonly codes: EmailCodes,
+    private readonly links: EmailLinks,
   ) {
     this.box = new SecretBox(config.getOrThrow<string>('JWT_SECRET'));
   }
@@ -99,31 +99,12 @@ export class AccountService {
   }
 
   /**
-   * Changes (or, for a Google / Facebook account, sets) the password. Every other
-   * device is signed out; this one gets a fresh token.
+   * Mails a link to the page that sets a new password, to this account's address;
+   * says where it went (partly hidden).
    */
-  async changePassword(
-    userId: string,
-    current: string | undefined,
-    next: string,
-    emailCode: string,
-  ) {
-    await this.requirePassword(userId, current);
-    // The code mailed by sendPasswordCode: proves the change comes from the
-    // address's owner, not just whoever holds this signed-in device.
+  async sendPasswordLink(userId: string) {
     const { email } = await this.security(userId);
-    await this.codes.consume(email, 'password', emailCode);
-    await this.users.updateSecurity(userId, {
-      passwordHash: await this.hasher.hash(next),
-      bumpTokenVersion: true,
-    });
-    return this.tokens.issue(userId, 'password');
-  }
-
-  /** Mails a code for changing the password; says where it went (partly hidden). */
-  async sendPasswordCode(userId: string) {
-    const { email } = await this.security(userId);
-    await this.codes.send(email, 'password');
+    await this.links.send(email, 'password');
     return { email: maskEmail(email) };
   }
 

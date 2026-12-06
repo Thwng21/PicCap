@@ -36,11 +36,10 @@ type Key = 'displayName' | 'username' | 'email' | 'password';
 
 /** One page: Google / Facebook, or name, username, email and password. */
 export default function RegisterScreen() {
-  const { signUp, verifySignUp } = useAuth();
-  /** Set once the code is mailed: the page asks for it instead of the form. */
+  const { signUp } = useAuth();
+  /** Set once the link is mailed: the page says to open it instead of the form. */
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [code, setCode] = useState('');
-  /** Seconds before another code can be asked for. */
+  /** Seconds before another email can be asked for. */
   const [resendIn, setResendIn] = useState(0);
 
   useEffect(() => {
@@ -85,7 +84,6 @@ export default function RegisterScreen() {
       const email = form.email.trim().toLowerCase();
       await signUp({ ...form, displayName: form.displayName.trim(), email });
       setSentTo(email);
-      setCode('');
       setResendIn(60);
     } catch (e) {
       setError((e as Error).message);
@@ -95,65 +93,40 @@ export default function RegisterScreen() {
     }
   }
 
-  async function verify() {
-    if (!sentTo || loading || code.length !== 6) return;
-    setError(null);
-    setLoading(true);
-    try {
-      // Signed in: the app's screens take over.
-      await verifySignUp(sentTo, code);
-    } catch (e) {
-      setError((e as Error).message);
-      setAttempt((n) => n + 1);
-      setLoading(false);
-    }
-  }
-
   if (sentTo)
     return (
       <AuthShell
-        title="Xác nhận email 📬"
-        subtitle={`Nhập mã 6 số PicCap vừa gửi tới ${sentTo}. Không thấy thư? Hãy xem cả mục Spam.`}
+        title="Kiểm tra email 📬"
+        subtitle={`PicCap vừa gửi email tới ${sentTo}. Bấm nút "Xác nhận email" trong thư để hoàn tất tạo tài khoản.`}
         footer={
           <FooterLink
-            text="Sai email?"
-            action="Sửa thông tin"
-            onPress={() => {
-              setSentTo(null);
-              setError(null);
-            }}
+            text="Đã xác nhận?"
+            action="Đăng nhập"
+            onPress={() => router.replace('/login')}
           />
         }>
         <Head>
-          <title>Xác nhận email · PicCap</title>
+          <title>Kiểm tra email · PicCap</title>
         </Head>
-        <AuthField
-          label="Mã xác nhận"
-          icon="mail"
-          value={code}
-          onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
-          keyboardType="number-pad"
-          autoComplete="one-time-code"
-          textContentType="oneTimeCode"
-          maxLength={6}
-          valid={code.length === 6}
-          autoFocus
-          returnKeyType="go"
-          onSubmitEditing={verify}
-        />
+        <Text style={styles.note}>
+          Không thấy thư? Hãy xem cả mục Spam hoặc Quảng cáo. Liên kết có hiệu lực trong 24 giờ.
+        </Text>
         <FormError message={error} attempt={attempt} />
         <GradientButton
-          title="Xác nhận và tạo tài khoản"
-          icon="arrowRight"
+          title={resendIn > 0 ? `Gửi lại email sau ${resendIn}s` : 'Gửi lại email'}
+          icon="mail"
           loading={loading}
-          disabled={code.length !== 6}
-          onPress={verify}
+          disabled={resendIn > 0}
+          onPress={submit}
         />
         <GradientButton
-          title={resendIn > 0 ? `Gửi lại mã sau ${resendIn}s` : 'Gửi lại mã'}
+          title="Sửa thông tin đăng ký"
           variant="outline"
-          disabled={resendIn > 0 || loading}
-          onPress={submit}
+          disabled={loading}
+          onPress={() => {
+            setSentTo(null);
+            setError(null);
+          }}
         />
       </AuthShell>
     );
@@ -282,4 +255,5 @@ const styles = themedStyles(() => ({
   bars: { flex: 1, flexDirection: 'row', gap: 6 },
   bar: { flex: 1, height: 4, borderRadius: 2 },
   meterLabel: { fontSize: 12, fontWeight: '700', minWidth: 70, textAlign: 'right' },
+  note: { color: Colors.textMuted, fontSize: 14, lineHeight: 20 },
 }));

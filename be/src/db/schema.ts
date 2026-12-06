@@ -404,30 +404,31 @@ export const userIdentities = pgTable(
 );
 
 /**
- * A 6-digit code mailed to confirm an email address: before an account is made
- * (`register`, holding the sign-up until then) or before a password changes
- * (`password`). One live code per email and purpose; a new one replaces it.
+ * A link mailed to confirm an email address: before an account is made (`register`,
+ * holding the sign-up until then) or to set a new password (`password`). One live
+ * link per email and purpose; a new one replaces it.
  */
-export const emailCodes = pgTable(
-  'email_codes',
+export const emailLinks = pgTable(
+  'email_links',
   {
     id: uuid().primaryKey().defaultRandom(),
     email: text().notNull(),
     purpose: text({ enum: ['register', 'password'] }).notNull(),
-    /** HMAC of the code: the code itself is only ever in the email. */
-    codeHash: text('code_hash').notNull(),
+    /** HMAC of the link's token: the token itself is only ever in the email. */
+    tokenHash: text('token_hash').notNull(),
     /** For `register`: the sign-up, with the password already hashed. */
     signup: jsonb().$type<{
       username: string;
       displayName: string;
       passwordHash: string;
     }>(),
-    /** Wrong guesses so far: the code is dropped after a few. */
-    attempts: integer().notNull().default(0),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('email_codes_email_purpose_idx').on(t.email, t.purpose)],
+  (t) => [
+    uniqueIndex('email_links_email_purpose_idx').on(t.email, t.purpose),
+    uniqueIndex('email_links_token_idx').on(t.tokenHash),
+  ],
 );
 
 export type UserRow = typeof users.$inferSelect;

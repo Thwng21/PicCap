@@ -5,16 +5,8 @@ import { z } from 'zod';
 import { AccountService } from './account.service.js';
 import { FRAME_CHOICES } from './up-frames.js';
 
-const password = z.string().min(8, 'Mật khẩu cần ít nhất 8 ký tự').max(200);
 const code = z.string().trim().min(6).max(20);
 
-const changePasswordSchema = z.strictObject({
-  /** Not needed when the account has no password yet (Google / Facebook). */
-  currentPassword: z.string().max(200).optional(),
-  newPassword: password,
-  /** The code mailed by POST /me/password/code. */
-  emailCode: z.string().trim().min(6).max(12),
-});
 const codeSchema = z.strictObject({ code });
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Màu không hợp lệ');
 const frameSchema = z.strictObject({
@@ -47,27 +39,16 @@ export class AccountController {
     return this.account.stats(meId);
   }
 
-  /** Mails the code that changing the password needs. */
-  @Post('password/code')
+  /**
+   * Mails a link to the page that sets a new password: changing the password (or
+   * setting one, for a Google / Facebook account) goes through the inbox.
+   */
+  // Sends an email: kept slow.
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Post('password/link')
   @HttpCode(202)
-  sendPasswordCode(@CurrentUser('id') meId: string) {
-    return this.account.sendPasswordCode(meId);
-  }
-
-  /** Returns a fresh token for this device: the others are signed out. */
-  @Post('password')
-  @HttpCode(200)
-  changePassword(
-    @CurrentUser('id') meId: string,
-    @Body({ schema: changePasswordSchema })
-    body: z.infer<typeof changePasswordSchema>,
-  ) {
-    return this.account.changePassword(
-      meId,
-      body.currentPassword,
-      body.newPassword,
-      body.emailCode,
-    );
+  sendPasswordLink(@CurrentUser('id') meId: string) {
+    return this.account.sendPasswordLink(meId);
   }
 
   @Post('sessions/revoke')

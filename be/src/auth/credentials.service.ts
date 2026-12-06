@@ -4,7 +4,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
-import { EmailCodes } from '../mail/email-codes.js';
+import { EmailLinks } from '../mail/email-links.js';
 import { UsersRepository } from '../users/users.repository.js';
 
 @Injectable()
@@ -12,12 +12,12 @@ export class CredentialsService {
   constructor(
     private readonly users: UsersRepository,
     private readonly passwordHasher: PasswordHasher,
-    private readonly codes: EmailCodes,
+    private readonly links: EmailLinks,
   ) {}
 
   /**
-   * Step 1 of signing up: checks the username and email are free, then mails a code
-   * to the email. The account is only made once that code comes back (`completeRegister`).
+   * Step 1 of signing up: checks the username and email are free, then mails a link
+   * to the email. The account is only made once that link is opened (`completeRegister`).
    */
   async startRegister(input: {
     email: string;
@@ -31,20 +31,34 @@ export class CredentialsService {
     ]);
     if (byEmail) throw new ConflictException('Email này đã được sử dụng');
     if (byUsername) throw new ConflictException('Username này đã được sử dụng');
-    await this.codes.send(input.email, 'register', {
+    await this.links.send(input.email, 'register', {
       username: input.username,
       displayName: input.displayName,
       passwordHash: await this.passwordHasher.hash(input.password),
     });
   }
 
-  /** Step 2: the code from the email makes the account. */
-  async completeRegister(email: string, code: string) {
-    const { signup } = await this.codes.consume(email, 'register', code);
+  /** Step 2: the link from the email makes the account. */
+  async completeRegister(token: string) {
+    const { email, signup } = await this.links.consume(token, 'register');
     if (!signup)
-      throw new BadRequestException('Mã đã hết hạn, hãy đăng ký lại');
+      throw new BadRequestException('Liên kết không hợp lệ, hãy đăng ký lại');
     // Someone may have taken the username meanwhile: create() says so.
     return this.users.create({ email, ...signup });
+  }
+
+  /**
+   * The link from a "change password" email sets a new one. Every device is signed
+   * out (sign in again with the new password, and the two-step code if it's on).
+   */
+  async resetPassword(token: string, password: string) {
+    const { email } = await this.links.consume(token, 'password');
+    const user = await this.users.findCredentials(email);
+    if (!user) throw new BadRequestException('Tài khoản này không còn tồn tại');
+    await this.users.updateSecurity(user.user.id, {
+      passwordHash: await this.passwordHasher.hash(password),
+      bumpTokenVersion: true,
+    });
   }
 
   findUser(id: string) {

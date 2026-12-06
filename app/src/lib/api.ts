@@ -152,15 +152,15 @@ export interface MeetConfig {
 }
 
 export const api = {
-  /** Signing up, step 1: mails a 6-digit code to the email (again: a new code). */
+  /** Signing up, step 1: mails a confirmation link to the email (again: a new link). */
   register: (body: { email: string; username: string; displayName: string; password: string }) =>
     request<{ email: string }>('/auth/register', { method: 'POST', body: json(body) }),
-  /** Signing up, step 2: the code from the email makes the account. */
-  verifyRegister: (email: string, code: string) =>
-    request<AuthResult>('/auth/register/verify', {
-      method: 'POST',
-      body: json({ email, code }),
-    }),
+  /** Signing up, step 2 (the email's link): makes the account and signs in. */
+  verifyRegister: (token: string) =>
+    request<AuthResult>('/auth/register/verify', { method: 'POST', body: json({ token }) }),
+  /** The "change password" email's page: sets the new password (everyone is signed out). */
+  resetPassword: (token: string, password: string) =>
+    request<void>('/auth/password/reset', { method: 'POST', body: json({ token, password }) }),
   login: (identifier: string, password: string) =>
     request<AuthResult | SecondStep>('/auth/login', {
       method: 'POST',
@@ -185,13 +185,8 @@ export const api = {
     }),
   profileStats: () => request<ProfileStats>('/me/stats'),
   /** Returns a fresh token for this device; every other device is signed out. */
-  /** Mails the code that changing the password needs; returns the (masked) address. */
-  sendPasswordCode: () => request<{ email: string }>('/me/password/code', { method: 'POST' }),
-  changePassword: (newPassword: string, emailCode: string, currentPassword?: string) =>
-    request<{ accessToken: string }>('/me/password', {
-      method: 'POST',
-      body: json({ newPassword, emailCode, ...(currentPassword ? { currentPassword } : {}) }),
-    }),
+  /** Mails a link to the page that sets a new password; returns the (masked) address. */
+  sendPasswordLink: () => request<{ email: string }>('/me/password/link', { method: 'POST' }),
   signOutOtherDevices: () =>
     request<{ accessToken: string }>('/me/sessions/revoke', { method: 'POST' }),
   startTwoFactor: () =>
