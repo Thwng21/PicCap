@@ -128,8 +128,19 @@ async function grabFrame(camera: CameraView): Promise<string> {
 /** Space between the frame and the recording ring. */
 const RING_GAP = 4;
 const RING_STROKE = 4;
-/** Video is recorded on devices only; web has no recorder in expo-camera. */
-const CAN_RECORD = Platform.OS !== 'web';
+/**
+ * expo-camera has no recorder on web, so there the browser's MediaRecorder records the
+ * preview's stream. Only as MP4 (Safari; Chrome and Edge since v126), the one video
+ * format PicCap's server takes; browsers that can't (Firefox) don't offer video.
+ */
+const WEB_VIDEO_TYPE =
+  Platform.OS === 'web' && typeof MediaRecorder !== 'undefined'
+    ? (['video/mp4;codecs=avc1,mp4a', 'video/mp4;codecs=avc1', 'video/mp4'].find((t) =>
+        MediaRecorder.isTypeSupported(t),
+      ) ?? null)
+    : null;
+/** Video is recorded on devices, and on web where the browser records MP4. */
+const CAN_RECORD = Platform.OS !== 'web' || !!WEB_VIDEO_TYPE;
 /** A phone or tablet browser (iPadOS reports itself as a Mac with a touch screen). */
 const IS_MOBILE_WEB =
   Platform.OS === 'web' &&
@@ -546,8 +557,8 @@ export function CameraComposer({
    */
   async function wakeThenShoot() {
     await camera.current?.resumePreview().catch(() => {});
-    const until = Date.now() + WEB_WAKE_MS;
-    while (!readyRef.current && Date.now() < until) await sleep(50);
+    const until = clockMs() + WEB_WAKE_MS;
+    while (!readyRef.current && clockMs() < until) await sleep(50);
     if (!readyRef.current) {
       setError('Camera chưa sẵn sàng, thử lại nhé');
       return;
@@ -749,7 +760,88 @@ export function CameraComposer({
     framePause.current = false;
   }
 
+  /** Web: the recorder running now, so the shutter can stop it. */
+  const webRecorder = useRef<MediaRecorder | null>(null);
+
+  /**
+   * Web: records the live preview's stream (plus the microphone, if on) with
+   * MediaRecorder, until the shutter is tapped again or the minute is up.
+   */
+  async function startWebRecording() {
+    const preview = document.querySelector<HTMLVideoElement>('video.piccap-live-video');
+    const stream = preview?.srcObject;
+    if (!WEB_VIDEO_TYPE || !(stream instanceof MediaStream)) {
+      setError('Camera chưa sẵn sàng, thử lại nhé');
+      return;
+    }
+    let mic: MediaStream | null = null;
+    if (micOn) {
+      try {
+        mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        setError('Cần quyền micro để quay video có tiếng (hoặc tắt tiếng rồi quay)');
+        return;
+      }
+    }
+    const tracks = [...stream.getVideoTracks(), ...(mic?.getAudioTracks() ?? [])];
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(new MediaStream(tracks), {
+        mimeType: WEB_VIDEO_TYPE,
+        videoBitsPerSecond: 2_500_000,
+      });
+    } catch (e) {
+      mic?.getTracks().forEach((t) => t.stop());
+      setError((e as Error).message);
+      return;
+    }
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+
+    haptic(Haptics.ImpactFeedbackStyle.Heavy);
+    stopRequested.current = false;
+    webRecorder.current = recorder;
+    setRecording(true);
+    setError(null);
+    shutterScale.set(withSpring(1.15));
+    recordProgress.set(0);
+    setRecordedSeconds(null);
+
+    const startedAt = clockMs();
+    const done = new Promise<void>((resolve) => {
+      recorder.onstop = () => resolve();
+    });
+    recorder.start(250);
+    const tick = setInterval(() => {
+      const seconds = (clockMs() - startedAt) / 1000;
+      onRecordingProgress(seconds);
+      if (seconds >= MAX_VIDEO_SECONDS && recorder.state === 'recording') recorder.stop();
+    }, 100);
+
+    await done;
+    clearInterval(tick);
+    mic?.getTracks().forEach((t) => t.stop());
+    webRecorder.current = null;
+    cancelAnimation(recordProgress);
+    recordProgress.set(0);
+    setRecordedSeconds(null);
+    shutterScale.set(withSpring(1));
+    setRecording(false);
+
+    const durationMs = clockMs() - startedAt;
+    if (!chunks.length) return setError('Không quay được video, thử lại nhé');
+    if (durationMs <= 600) return setError('Video quá ngắn, giữ nút lâu hơn nhé');
+    const uri = URL.createObjectURL(new Blob(chunks, { type: 'video/mp4' }));
+    setDraft({ kind: 'video', uri, pieces: [uri], durationMs });
+  }
+
   async function startRecording() {
+    if (Platform.OS === 'web') {
+      if (CAN_RECORD && ready && !busy && !recording && !session) await startWebRecording();
+      return;
+    }
     if (!CAN_RECORD || !camera.current || !ready || busy || recording || session) return;
     if (micOn && !micPermission?.granted) {
       const res = await requestMicPermission();
@@ -823,6 +915,10 @@ export function CameraComposer({
     if (!recording || stopRequested.current) return;
     stopRequested.current = true;
     haptic(Haptics.ImpactFeedbackStyle.Medium);
+    if (Platform.OS === 'web') {
+      if (webRecorder.current?.state === 'recording') webRecorder.current.stop();
+      return;
+    }
     endPiece('stop');
   }
 

@@ -156,6 +156,9 @@ export function MusicPicker({
           <FlatList
             data={list}
             keyExtractor={(s) => s.id}
+            // Fills the rest of the sheet and scrolls inside it (without this the list
+            // ran past the sheet's bottom on web, showing only the first few songs).
+            style={{ flex: 1, minHeight: 0 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingHorizontal: Spacing.two, paddingBottom: Spacing.five }}
             ListEmptyComponent={
