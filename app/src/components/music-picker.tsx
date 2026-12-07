@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { useSongPlayback } from '@/lib/music';
+import { useTouchScroll } from '@/lib/touch-scroll';
 import type { Song } from '@/lib/types';
 import { Icon } from './icon';
 import { AppText, Button, IconButton } from './ui';
@@ -87,6 +88,9 @@ export function MusicPicker({
 
   const searching = query.trim().length > 0;
   const list = searching ? results : top;
+  const [listView, setListView] = useState<FlatList<Song> | null>(null);
+  // iPhone Safari wouldn't scroll the list by swiping: it follows the finger itself.
+  useTouchScroll(listView, visible && !!list?.length);
 
   const sheet = (
     <>
@@ -158,6 +162,7 @@ export function MusicPicker({
           // the sheet's bottom, and only the first ~6 of the 50 songs could be reached.
           <View style={styles.listBox}>
             <FlatList
+              ref={setListView}
               data={list}
               keyExtractor={(s) => s.id}
               style={StyleSheet.absoluteFill}
