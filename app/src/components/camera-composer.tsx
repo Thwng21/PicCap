@@ -1201,6 +1201,9 @@ export function CameraComposer({
             mode={cameraMode}
             mute={!micOn}
             videoQuality="1080p"
+            // Stabilization crops the recorded video but not the preview, so posted videos
+            // came out zoomed in from what was filmed. Off: the video is what you saw.
+            videoStabilizationMode="off"
             // Selfies come out as you see them; on web the photo is flipped in toSquareJpeg.
             // Only the front camera: expo-camera applies `mirror` to videos from either
             // camera (photos check for the front camera themselves).
