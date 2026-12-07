@@ -153,57 +153,65 @@ export function MusicPicker({
         ) : !list ? (
           <PicLoader label="Đang tải nhạc" compact />
         ) : (
-          <FlatList
-            data={list}
-            keyExtractor={(s) => s.id}
-            // Fills the rest of the sheet and scrolls inside it (without this the list
-            // ran past the sheet's bottom on web, showing only the first few songs).
-            style={{ flex: 1, minHeight: 0 }}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: Spacing.two, paddingBottom: Spacing.five }}
-            ListEmptyComponent={
-              <AppText style={styles.note}>Không tìm thấy bài nào. Thử tên khác nhé.</AppText>
-            }
-            renderItem={({ item, index }) => {
-              const on = trying?.id === item.id;
-              return (
-                <Pressable
-                  onPress={() => setTrying(on ? null : item)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    (on || pressed) && { backgroundColor: Colors.surfaceRaised },
-                  ]}>
-                  {!searching && <AppText style={styles.rank}>{index + 1}</AppText>}
-                  <View>
-                    <Image source={{ uri: item.artworkUrl }} style={styles.cover} />
-                    <View style={styles.playBadge}>
-                      <Icon name={on ? 'pause' : 'play'} size={12} color="#fff" />
+          // The box takes the rest of the sheet and the list fills it exactly, so the list
+          // always has a fixed height to scroll in. Sized by flex alone, it could grow past
+          // the sheet's bottom, and only the first ~6 of the 50 songs could be reached.
+          <View style={styles.listBox}>
+            <FlatList
+              data={list}
+              keyExtractor={(s) => s.id}
+              style={StyleSheet.absoluteFill}
+              nestedScrollEnabled
+              initialNumToRender={20}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{
+                paddingHorizontal: Spacing.two,
+                paddingBottom: Spacing.five,
+              }}
+              ListEmptyComponent={
+                <AppText style={styles.note}>Không tìm thấy bài nào. Thử tên khác nhé.</AppText>
+              }
+              renderItem={({ item, index }) => {
+                const on = trying?.id === item.id;
+                return (
+                  <Pressable
+                    onPress={() => setTrying(on ? null : item)}
+                    style={({ pressed }) => [
+                      styles.row,
+                      (on || pressed) && { backgroundColor: Colors.surfaceRaised },
+                    ]}>
+                    {!searching && <AppText style={styles.rank}>{index + 1}</AppText>}
+                    <View>
+                      <Image source={{ uri: item.artworkUrl }} style={styles.cover} />
+                      <View style={styles.playBadge}>
+                        <Icon name={on ? 'pause' : 'play'} size={12} color="#fff" />
+                      </View>
                     </View>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <AppText style={{ fontWeight: '700' }} numberOfLines={1}>
-                      {item.title}
-                    </AppText>
-                    <AppText variant="muted" numberOfLines={1} style={{ fontSize: 13 }}>
-                      {item.artist}
-                    </AppText>
-                  </View>
-                  {on ? (
-                    <Button
-                      title="Chọn"
-                      style={styles.pick}
-                      onPress={() => {
-                        onPick(item);
-                        close();
-                      }}
-                    />
-                  ) : selected?.id === item.id ? (
-                    <Icon name="checkCircle" size={20} color={Colors.accent} />
-                  ) : null}
-                </Pressable>
-              );
-            }}
-          />
+                    <View style={{ flex: 1 }}>
+                      <AppText style={{ fontWeight: '700' }} numberOfLines={1}>
+                        {item.title}
+                      </AppText>
+                      <AppText variant="muted" numberOfLines={1} style={{ fontSize: 13 }}>
+                        {item.artist}
+                      </AppText>
+                    </View>
+                    {on ? (
+                      <Button
+                        title="Chọn"
+                        style={styles.pick}
+                        onPress={() => {
+                          onPick(item);
+                          close();
+                        }}
+                      />
+                    ) : selected?.id === item.id ? (
+                      <Icon name="checkCircle" size={20} color={Colors.accent} />
+                    ) : null}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
         )}
         <AppText variant="muted" style={styles.credit}>
           Nghe thử 30 giây · Nguồn: Apple Music
@@ -239,6 +247,7 @@ const styles = themedStyles(() => ({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
+    overflow: 'hidden',
   },
   handle: {
     alignSelf: 'center',
@@ -280,6 +289,7 @@ const styles = themedStyles(() => ({
     marginTop: Spacing.three,
     marginBottom: Spacing.one,
   },
+  listBox: { flex: 1, minHeight: 0, overflow: 'hidden' },
   note: { color: Colors.textSecondary, textAlign: 'center', padding: Spacing.four },
   row: {
     flexDirection: 'row',
