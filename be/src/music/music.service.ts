@@ -21,6 +21,8 @@ export interface Song {
 const COUNTRY = 'vn';
 const SEARCH_TTL = 10 * 60_000;
 const TOP_TTL = 60 * 60_000;
+/** How long "this song has no synced lyrics" is believed before asking again. */
+const NO_LYRICS_TTL = 6 * 60 * 60_000;
 const MAX_CACHED = 300;
 
 /** Where a song's preview and cover may come from: Apple's own servers only. */
@@ -204,18 +206,22 @@ export class MusicService implements OnApplicationBootstrap {
   lyrics(title: string, artist: string, durationMs?: number) {
     const key = `lyrics:${title}|${artist}`.toLowerCase();
     const hit = this.lyricsCache.get(key);
-    if (hit) return Promise.resolve(hit.value);
+    if (hit && (hit.value || Date.now() < hit.until))
+      return Promise.resolve(hit.value);
     return this.findLyrics(title, artist, durationMs).then((value) => {
+      // LRCLIB couldn't be reached: nothing is known, so nothing is cached.
+      if (value === undefined) return null;
       if (this.lyricsCache.size >= MAX_CACHED)
         this.lyricsCache.delete(this.lyricsCache.keys().next().value!);
-      this.lyricsCache.set(key, { value });
+      // Lyrics are kept; "none" only a while, since new songs get lyrics added later.
+      this.lyricsCache.set(key, { value, until: Date.now() + NO_LYRICS_TTL });
       return value;
     });
   }
 
   private readonly lyricsCache = new Map<
     string,
-    { value: { id: number; lines: LyricLine[] } | null }
+    { value: { id: number; lines: LyricLine[] } | null; until: number }
   >();
 
   private async findLyrics(title: string, artist: string, durationMs?: number) {
@@ -228,13 +234,16 @@ export class MusicService implements OnApplicationBootstrap {
       new URLSearchParams({ track_name: cleanTitle, artist_name: mainArtist }),
       new URLSearchParams({ q: `${cleanTitle} ${mainArtist}` }),
     ];
+    let failed = false;
     for (const params of attempts) {
       let results: any[];
       try {
         results = await this.getJson(`https://lrclib.net/api/search?${params}`);
       } catch (error) {
+        // A dropped connection on one search: the next one may still get through.
         this.logger.warn(`lyrics search failed: ${(error as Error).message}`);
-        return null;
+        failed = true;
+        continue;
       }
       const synced = results.filter((r) => typeof r.syncedLyrics === 'string');
       if (synced.length === 0) continue;
@@ -250,7 +259,8 @@ export class MusicService implements OnApplicationBootstrap {
       const lines = parseLrc(best.syncedLyrics);
       if (lines.length > 0) return { id: Number(best.id), lines };
     }
-    return null;
+    // Undefined: a search failed, so "no lyrics" isn't known for sure.
+    return failed ? undefined : null;
   }
 
   /** The lyrics with this LRCLIB id (what a lyrics moment is posted with). */

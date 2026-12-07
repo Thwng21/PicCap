@@ -293,7 +293,10 @@ export function MomentActions({
   onReacted: (momentId: string, r: Reaction) => void;
   /** Shows the reaction rising over the photo. */
   onBurst: (emoji: string) => void;
-  /** False when the screen shows its own fixed ReactionBar. */
+  /**
+   * False when the screen shows its own fixed ReactionBar (someone else's moment) or
+   * MomentActivity (mine).
+   */
   reactions?: boolean;
 }) {
   const mine = moment.author.id === meId;
@@ -340,34 +343,11 @@ export function MomentActions({
   }
 
   if (mine) {
-    // Group the author's activity by person: "Lan 😍🔥".
-    const activity = new Map<string, { user: Reaction['user']; emojis: string[] }>();
-    for (const r of moment.reactions) {
-      const entry = activity.get(r.user.id) ?? { user: r.user, emojis: [] };
-      entry.emojis.push(r.emoji);
-      activity.set(r.user.id, entry);
-    }
     return (
       <View style={{ width, gap: Spacing.two }}>
         <ViewersRow moment={moment} />
-        <View style={[styles.activity, { width }]}>
-          {activity.size === 0 ? (
-            <AppText variant="muted">Chưa có hoạt động nào</AppText>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: Spacing.three }}>
-              {[...activity.values()].map(({ user, emojis }) => (
-                <View key={user.id} style={styles.activityItem}>
-                  <Avatar user={user} size={24} />
-                  <AppText variant="caption">{user.displayName.split(' ')[0]}</AppText>
-                  <AppText>{emojis.slice(-4).join('')}</AppText>
-                </View>
-              ))}
-            </ScrollView>
-          )}
-        </View>
+        {/* Without `reactions`, the screen shows the activity in its own fixed bar. */}
+        {reactions && <MomentActivity moment={moment} width={width} />}
       </View>
     );
   }
@@ -402,6 +382,47 @@ export function MomentActions({
         <ReactionBar moment={moment} meId={meId} onReacted={onReacted} onBurst={onBurst} />
       )}
     </Animated.View>
+  );
+}
+
+/**
+ * Who reacted to my moment and with what, grouped by person: "Lan 😍🔥".
+ * `compact` fits the home screen's fixed bar, which is shorter than the reply field.
+ */
+export function MomentActivity({
+  moment,
+  width,
+  compact = false,
+}: {
+  moment: Moment;
+  width: number;
+  compact?: boolean;
+}) {
+  const activity = new Map<string, { user: Reaction['user']; emojis: string[] }>();
+  for (const r of moment.reactions) {
+    const entry = activity.get(r.user.id) ?? { user: r.user, emojis: [] };
+    entry.emojis.push(r.emoji);
+    activity.set(r.user.id, entry);
+  }
+  return (
+    <View style={[styles.activity, compact && styles.activityCompact, { width }]}>
+      {activity.size === 0 ? (
+        <AppText variant="muted">Chưa có hoạt động nào</AppText>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: Spacing.three, alignItems: 'center' }}>
+          {[...activity.values()].map(({ user, emojis }) => (
+            <View key={user.id} style={styles.activityItem}>
+              <Avatar user={user} size={24} />
+              <AppText variant="caption">{user.displayName.split(' ')[0]}</AppText>
+              <AppText>{emojis.slice(-4).join('')}</AppText>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
@@ -568,6 +589,7 @@ const styles = themedStyles(() => ({
     paddingHorizontal: Spacing.three,
     justifyContent: 'center',
   },
+  activityCompact: { minHeight: 0, height: 44 },
   activityItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   replyRow: {
     flexDirection: 'row',

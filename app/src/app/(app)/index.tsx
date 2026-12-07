@@ -31,6 +31,7 @@ import {
 import {
   FloatLayer,
   MomentActions,
+  MomentActivity,
   MomentHeader,
   MomentPage,
   MomentPhoto,
@@ -493,6 +494,11 @@ export default function HomeScreen() {
                 onBurst={(e) => burst(e, size)}
               />
             </View>
+          ) : current?.reactions.length ? (
+            // Who reacted to my moment: here, not under the photo, where this bar hid it.
+            <Animated.View key={current.id} entering={FadeIn}>
+              <MomentActivity moment={current} width={size} compact />
+            </Animated.View>
           ) : current ? (
             <Animated.Text key={current.id} entering={FadeIn} style={styles.barNote}>
               Khoảnh khắc của bạn ✨
